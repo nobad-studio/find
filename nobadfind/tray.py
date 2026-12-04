@@ -96,7 +96,7 @@ class Tray:
             try:
                 self.on_action(action)
             except Exception as e:
-                log(f"tray action {action} failed: {type(e).__name__}: {str(e)[:200]}", "warn")
+                log(f"tray action {action} failed: {type(e).__name__}", "warn")
         else:
             log(f"tray: unknown menu command {int(cmd)}", "warn")
 

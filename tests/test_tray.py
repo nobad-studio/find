@@ -30,15 +30,15 @@ def test_clicks_and_commands_become_actions():
     assert got == ["open", "settings", "quit"]
 
 
-def test_a_failing_left_click_is_logged_with_its_reason(monkeypatch):
+def test_a_failing_left_click_logs_only_the_exception_type(monkeypatch):
     """A left click used to raise into the window procedure; now it is caught and logged like a menu item."""
     logged = []
     monkeypatch.setattr(tray, "log", lambda text, level="info": logged.append((level, text)))
 
     def boom(action):
-        raise RuntimeError("pipe gone")
+        raise RuntimeError("private exception detail")
     tray.Tray(boom, tip=lambda: "x", paused=lambda: False)._on_click(tray.WM_LBUTTONUP)
-    assert logged == [("warn", "tray action open failed: RuntimeError: pipe gone")]
+    assert logged == [("warn", "tray action open failed: RuntimeError")]
 
 
 def test_the_engine_routes_the_bars_alt_enter_through_its_launcher(tmp_path):

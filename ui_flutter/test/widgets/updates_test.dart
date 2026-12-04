@@ -33,6 +33,20 @@ void main() {
     expect(engine.calls, contains('update_check'));
   });
 
+  testWidgets('About refreshes the installed version from the engine after Check now', (tester) async {
+    final engine = FakeEngine()
+      ..updates = const UpdateState(state: 'uptodate', current: '0.9.3', latest: '0.9.3');
+    await openAbout(tester, engine);
+    expect(find.text('VERSION 0.9.3'), findsOneWidget);
+
+    engine.updates = const UpdateState(state: 'available', current: '1.1.1', latest: '1.2.0');
+    await tester.tap(find.text('Check now'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('VERSION 1.1.1'), findsOneWidget);
+    expect(find.text('NOBAD Find 1.2.0 is available.'), findsOneWidget);
+  });
+
   testWidgets('a newer version: Install starts the update and says NOBAD Find restarts', (tester) async {
     final engine = FakeEngine()
       ..updates = const UpdateState(state: 'available', current: '0.9.0', latest: '0.9.1', size: 41943040);

@@ -3,7 +3,34 @@ home: forget past the old cap (M4), deep JSON (L1), Wipe (L10)."""
 import os
 
 from nobadfind import settings as settings_mod
+from nobadfind import store as store_mod
 from test_scope_indexer import PROF, make_api
+
+
+def test_unreadable_index_key_log_does_not_include_exception_details(tmp_path, monkeypatch):
+    class FakeDb:
+        def executescript(self, _sql):
+            pass
+
+    attempts = 0
+
+    def unreadable(_path):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise OSError("private exception detail")
+        return b"k" * 32
+
+    logged = []
+    monkeypatch.setattr(store_mod, "_cipher", object())
+    monkeypatch.setattr(store_mod.winapi, "WIN", True)
+    monkeypatch.setattr(store_mod, "_load_key", unreadable)
+    monkeypatch.setattr(store_mod.Store, "db", property(lambda _self: FakeDb()))
+    monkeypatch.setattr(store_mod, "log", lambda text, level="info": logged.append((level, text)))
+
+    store_mod.Store(str(tmp_path / "index.db"))
+
+    assert logged == [("warn", "index key unreadable (OSError); starting a new index")]
 
 
 def _add(s, n, folder="Docs"):
@@ -309,6 +336,7 @@ def test_wipe_removes_forgotten_paths_logs_and_aside_copies_but_keeps_what_start
     assert secret in a._settings.get("exclude")
     for name in ("i.db.unreadable-20261122-101010", "i.db.key.unreadable-20261122-101010"):
         (tmp_path / name).write_bytes(b"old index")
+    (tmp_path / "s.json.unreadable-20261123-101010").write_bytes(b'{"roots": ["C:\\\\Private"]}')   # S0: settings copy
     logf = tmp_path / "find.log"
     monkeypatch.setattr(log_mod, "_path", str(logf))
     log_mod.log("something about the old index")
@@ -326,6 +354,19 @@ def test_wipe_removes_forgotten_paths_logs_and_aside_copies_but_keeps_what_start
     assert s.one("SELECT count(*) FROM files") == 0 and s.meta(a.FORGOTTEN) is None
     assert "rescan" in a._indexer.calls
     s.close()
+
+
+def test_log_does_not_persist_caller_message(tmp_path, monkeypatch):
+    from nobadfind import log as log_mod
+
+    logf = tmp_path / "find.log"
+    monkeypatch.setattr(log_mod, "_path", str(logf))
+    log_mod.log("password=sentinel-secret", "warn")
+
+    contents = logf.read_text(encoding="utf-8")
+    assert "sentinel-secret" not in contents
+    assert "password" not in contents
+    assert "warn" in contents
 
 
 def test_wipe_without_the_word_touches_nothing(tmp_path):

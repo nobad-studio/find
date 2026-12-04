@@ -12,6 +12,7 @@ import '../../../app/theme/tokens.dart';
 import '../../../app/theme/typography.dart';
 import '../../../widgets/common.dart';
 import '../../../widgets/controls.dart';
+import '../../../widgets/icons.dart';
 import '../../../widgets/motion.dart';
 import '../settings_parts.dart';
 import '../update_progress.dart';
@@ -25,12 +26,12 @@ class AboutPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final c = NbColors.of(context);
-    final v = s.status.details?.version ?? '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsGroup(
           'NOBAD Find',
+          icon: NbGlyph.info,
           rows: [
             Padding(
               padding: const EdgeInsets.all(NbSpace.x5),
@@ -43,9 +44,21 @@ class AboutPage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Version ${v.isNotEmpty ? v : s.version}'.toUpperCase(),
-                          style: NbType.text(20, c.text, weight: FontWeight.w600),
+                        ListenableBuilder(
+                          listenable: s.status,
+                          builder: (context, _) {
+                            final current = s.status.update.current;
+                            final details = s.status.details?.version ?? '';
+                            final version = current.isNotEmpty
+                                ? current
+                                : details.isNotEmpty
+                                    ? details
+                                    : s.version;
+                            return Text(
+                              'Version $version'.toUpperCase(),
+                              style: NbType.text(20, c.text, weight: FontWeight.w600),
+                            );
+                          },
                         ),
                         const SizedBox(height: 8),
                         Text(
@@ -88,6 +101,7 @@ class AboutPage extends StatelessWidget {
         const UpdatesGroup(),
         SettingsGroup(
           'Quit',
+          icon: NbGlyph.power,
           rows: [
             SettingRow(
               label: 'Quit NOBAD Find',
@@ -158,6 +172,7 @@ class _UpdatesGroupState extends State<UpdatesGroup> {
         };
         return SettingsGroup(
           'Updates',
+          icon: NbGlyph.sync,
           rows: [
             const SwitchSetting(
               'update_check',

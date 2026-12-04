@@ -1,4 +1,4 @@
-"""A tiny rotating log. Never pass file contents or secrets here, only short facts."""
+"""A tiny rotating log that keeps timestamps and severity, not caller-provided text."""
 import os
 import threading
 import time
@@ -6,6 +6,7 @@ import time
 _lock = threading.Lock()
 _path = None
 _MAX = 2 * 1024 * 1024
+_LEVELS = ("info", "warn", "error")
 
 
 def init(path):
@@ -15,9 +16,11 @@ def init(path):
 
 
 def log(msg, level="info"):
-    line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} {level:5} {msg}"
     if _path is None:
         return
+    if level not in _LEVELS:
+        level = "info"
+    line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} {level:5} log message omitted for privacy"
     with _lock:
         try:
             if os.path.exists(_path) and os.path.getsize(_path) > _MAX:

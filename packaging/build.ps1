@@ -94,7 +94,7 @@ $env:FLUTTER_SUPPRESS_ANALYTICS = "true"
 Push-Location ui_flutter
 try {
   & $flutter --no-version-check test; if ($LASTEXITCODE) { throw "flutter test failed" }
-  & $flutter --no-version-check build windows --release --build-name $ver; if ($LASTEXITCODE) { throw "flutter build windows failed" }
+  & $flutter --no-version-check build windows --release --build-name $ver "--dart-define=NOBAD_FIND_VERSION=$ver"; if ($LASTEXITCODE) { throw "flutter build windows failed" }
 } finally { Pop-Location }
 $uiBuild = "ui_flutter\build\windows\x64\runner\Release"
 if (-not (Test-Path "$uiBuild\nobad_find.exe")) { throw "The Flutter build has no $uiBuild\nobad_find.exe" }
