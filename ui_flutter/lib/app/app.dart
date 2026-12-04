@@ -25,7 +25,7 @@ import 'theme/theme.dart';
 
 enum AppMode { main, bar }
 
-const appVersion = '0.9.3';
+const appVersion = String.fromEnvironment('NOBAD_FIND_VERSION', defaultValue: '1.2.0');
 
 class NobadFindApp extends StatefulWidget {
   const NobadFindApp({

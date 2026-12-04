@@ -26,7 +26,6 @@ class AboutPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final c = NbColors.of(context);
-    final v = s.status.details?.version ?? '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -45,9 +44,21 @@ class AboutPage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Version ${v.isNotEmpty ? v : s.version}'.toUpperCase(),
-                          style: NbType.text(20, c.text, weight: FontWeight.w600),
+                        ListenableBuilder(
+                          listenable: s.status,
+                          builder: (context, _) {
+                            final current = s.status.update.current;
+                            final details = s.status.details?.version ?? '';
+                            final version = current.isNotEmpty
+                                ? current
+                                : details.isNotEmpty
+                                    ? details
+                                    : s.version;
+                            return Text(
+                              'Version $version'.toUpperCase(),
+                              style: NbType.text(20, c.text, weight: FontWeight.w600),
+                            );
+                          },
                         ),
                         const SizedBox(height: 8),
                         Text(

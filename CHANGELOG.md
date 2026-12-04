@@ -90,6 +90,7 @@
   again for a moment when the engine is busy.
 
 ### The window
+- Settings > About shows the version reported by the running engine and refreshes it when you check for updates.
 - A click on a result selects it and shows its preview; double-click, Enter or Open opens it, Ctrl+Enter or
   Ctrl+click shows it in its folder. In a narrow window the preview is a strip under the results (Esc closes it).
 - The search box shows a turning ring while a search takes more than 150 ms (a still dot with reduced motion).
