@@ -105,6 +105,8 @@
 - The quick find bar is see-through in every theme, with its glass reaching the window's own rounded corners.
 
 ### Privacy and security
+- The local diagnostic log keeps timestamps and severity only, not message text, so a caller cannot accidentally
+  write a password or other private text into a plain-text log.
 - The turbo helper's service checks more before it serves anyone. The program that connects must still be running
   and must have started before it connected, so a program that connects and quits can't pass its process number on
   to a new NobadFind.exe. The one-time setup step refuses a parent process that started after it for the same

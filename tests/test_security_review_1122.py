@@ -356,6 +356,19 @@ def test_wipe_removes_forgotten_paths_logs_and_aside_copies_but_keeps_what_start
     s.close()
 
 
+def test_log_does_not_persist_caller_message(tmp_path, monkeypatch):
+    from nobadfind import log as log_mod
+
+    logf = tmp_path / "find.log"
+    monkeypatch.setattr(log_mod, "_path", str(logf))
+    log_mod.log("password=sentinel-secret", "warn")
+
+    contents = logf.read_text(encoding="utf-8")
+    assert "sentinel-secret" not in contents
+    assert "password" not in contents
+    assert "warn" in contents
+
+
 def test_wipe_without_the_word_touches_nothing(tmp_path):
     a, s = make_api(tmp_path)
     ids = _add(s, 1)
