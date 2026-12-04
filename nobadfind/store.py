@@ -158,7 +158,7 @@ class Store:
                 self._key = _load_key(key_path or db_path + ".key")
             except OSError as e:
                 # the key belongs to another account or PC: keep the old index aside and start a new one
-                log(f"index key unreadable ({e}); starting a new index", "warn")
+                log(f"index key unreadable ({type(e).__name__}); starting a new index", "warn")
                 stamp = time.strftime("%Y%m%d-%H%M%S")
                 for p in (db_path, key_path):
                     if p and os.path.exists(p):

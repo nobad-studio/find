@@ -170,14 +170,17 @@ def test_install_goes_downloading_verifying_installing_without_ready(tmp_path):
     assert u.check()["state"] == "installing" and u.due() is False          # no check in the middle of it
 
 
-def test_a_failed_download_stops_the_speed(tmp_path):
+def test_a_failed_download_stops_the_speed_and_does_not_log_exception_details(tmp_path, monkeypatch):
     rel, sha, _ = release()
     u, _ = make(tmp_path, rel, sha)
     u.check()
+    logged = []
+    monkeypatch.setattr(update, "log", lambda text, level="info": logged.append((level, text)))
 
     def broken(url, dest, size, sha, name, progress):
         u.bps = 1234
         progress(name, 3, size)
-        raise IOError("cut off")
+        raise RuntimeError("private exception detail")
     assert u.download(fetch=broken, then_install=True) is False
     assert u.state == "error" and u.snapshot()["bps"] == 0 and "Try again" in u.error
+    assert logged == [("warn", "update download failed: RuntimeError")]

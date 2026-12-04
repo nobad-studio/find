@@ -235,7 +235,7 @@ class Updater:
             self._set("ready")
             return True
         except Exception as e:
-            log(f"update download failed: {type(e).__name__}: {e}", "warn")
+            log(f"update download failed: {type(e).__name__}", "warn")
             self.bps = 0
             self._set("error", "The update didn't download completely or didn't match its checksum. Try again.")
             return False

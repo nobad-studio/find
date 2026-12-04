@@ -3,7 +3,34 @@ home: forget past the old cap (M4), deep JSON (L1), Wipe (L10)."""
 import os
 
 from nobadfind import settings as settings_mod
+from nobadfind import store as store_mod
 from test_scope_indexer import PROF, make_api
+
+
+def test_unreadable_index_key_log_does_not_include_exception_details(tmp_path, monkeypatch):
+    class FakeDb:
+        def executescript(self, _sql):
+            pass
+
+    attempts = 0
+
+    def unreadable(_path):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise OSError("private exception detail")
+        return b"k" * 32
+
+    logged = []
+    monkeypatch.setattr(store_mod, "_cipher", object())
+    monkeypatch.setattr(store_mod.winapi, "WIN", True)
+    monkeypatch.setattr(store_mod, "_load_key", unreadable)
+    monkeypatch.setattr(store_mod.Store, "db", property(lambda _self: FakeDb()))
+    monkeypatch.setattr(store_mod, "log", lambda text, level="info": logged.append((level, text)))
+
+    store_mod.Store(str(tmp_path / "index.db"))
+
+    assert logged == [("warn", "index key unreadable (OSError); starting a new index")]
 
 
 def _add(s, n, folder="Docs"):
