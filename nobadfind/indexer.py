@@ -543,7 +543,7 @@ class Indexer:
                 self.wake.clear()
                 self._apply_changes()
         except Exception as e:                   # the UI shows this; the log keeps the type only
-            log(f"indexer stopped: {type(e).__name__}: {e}", "error")
+            log(f"indexer stopped: {type(e).__name__}", "error")
             self.status["phase"] = "error"
             self.status["error"] = f"{type(e).__name__}"
 

@@ -78,6 +78,32 @@ def test_no_workers_job_is_fine():
     assert gv.decision.level == g.LIGHT
 
 
+def test_indexer_error_log_does_not_include_exception_message(monkeypatch):
+    class Store:
+        def upgrade_text_index(self):
+            return False
+
+        def upgrade_name_index(self):
+            return False
+
+    ix = indexer.Indexer(Store(), S())
+    ix._apply_new_rules = lambda: None
+    ix.roots = lambda: ()
+
+    def fail_plan(*_args):
+        raise RuntimeError("private exception detail")
+
+    logs = []
+    monkeypatch.setattr(indexer, "plan", fail_plan)
+    monkeypatch.setattr(indexer, "log", lambda msg, level="info": logs.append((msg, level)))
+
+    ix._run()
+
+    assert logs[-1] == ("indexer stopped: RuntimeError", "error")
+    assert ix.status["phase"] == "error"
+    assert ix.status["error"] == "RuntimeError"
+
+
 def test_history_is_capped_at_150():
     gv, _ = gov([smp(t=float(i)) for i in range(200)])
     for _ in range(200):
