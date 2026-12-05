@@ -166,7 +166,16 @@ def test_the_watching_loop_counts_the_index_at_most_every_half_minute(tmp_path):
     ix._refresh_stats()
     now[0] += indexer.STATS_EVERY + 1
     ix._refresh_stats()
+    assert len(calls) == 1  # an idle index doesn't need another full count
+    s.set_meta("test_change", "1")
+    ix._refresh_stats()
     assert len(calls) == 2 and ix.status["files"] == 1
+    other = Store(s.db_path, encrypt=False)
+    other.set_meta("test_change", "2")
+    now[0] += indexer.STATS_EVERY + 1
+    ix._refresh_stats()
+    assert len(calls) == 3
+    other.close()
     s.close()
 
 
@@ -186,6 +195,7 @@ def test_a_slow_index_count_waits_twenty_times_as_long_before_the_next(tmp_path)
     s.stats = slow_stats
     ix._refresh_stats()
     assert len(calls) == 1
+    s.set_meta("test_change", "1")
     now[0] += 30
     ix._refresh_stats()                         # 40 s after the count started: far less than 20 x 10 s
     assert len(calls) == 1

@@ -70,7 +70,10 @@ def read_release(rel):
     size = a.get("size")
     if not isinstance(size, int) or not 0 < size <= MAX_INSTALLER:
         return None
-    digest = str(a.get("digest") or "").removeprefix("sha256:").lower()
+    digest = str(a.get("digest") or "").lower()
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+        return None
+    digest = digest.removeprefix("sha256:")
     return {"version": ver, "url": url, "sha_url": sha_url, "size": size, "digest": digest,
             "notes_url": str(rel.get("html_url") or ""), "name": exe}
 
@@ -172,15 +175,16 @@ class Updater:
     _sha_cache = None
 
     def _want_sha(self, rel, cached=False):
-        if cached and self._sha_cache and self._sha_cache[0] == rel["version"]:
+        key = (rel["sha_url"], rel["digest"])
+        if cached and self._sha_cache and self._sha_cache[0] == key:
             return self._sha_cache[1]
         text = self._get(rel["sha_url"], raw=True)
         sha = (text.split() or [""])[0].lower()
         if not re.fullmatch(r"[0-9a-f]{64}", sha):
             raise IOError("the release's .sha256 file isn't a SHA-256")
-        if rel["digest"] and rel["digest"] != sha:
+        if rel["digest"] != sha:
             raise IOError("the .sha256 file and GitHub's digest disagree")
-        self._sha_cache = (rel["version"], sha)
+        self._sha_cache = (key, sha)
         return sha
 
     def _progress(self, got):

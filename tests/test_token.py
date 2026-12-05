@@ -1,4 +1,7 @@
 """0.9.1: keys, tokens and long random strings are found inside files, even as part of a longer string."""
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
 from nobadfind import search
 from nobadfind.store import Store
 
@@ -58,5 +61,35 @@ def test_a_newer_search_still_cancels_a_token_scan(tmp_path):
     r = search.search(s, "a83kd92Qz7", cancelled=lambda: True)
     assert r.get("cancelled") is True
     r = search.search(s, "a83kd92Qz7", cancelled=lambda: False)    # and the handler is back for the next search
-    assert len(r["results"]) == 2 and s._cancel is None
+    assert len(r["results"]) == 2
+    s.close()
+
+
+def test_a_year_inside_an_identifier_is_not_an_inferred_date(tmp_path):
+    s, ids = _store(tmp_path)
+    s.set_text(ids["notes.txt"], 3.0, ["Reference INV-2025-00417 in the ledger"])
+    r = search.search(s, "INV-2025-00417", now=2_000_000)
+    assert [row["id"] for row in r["results"]] == [ids["notes.txt"]]
+    assert not r["notes"]
+    assert search.search(s, "INV-2025-00417", now=2_000_000, filters={"modified": "today"})["results"] == []
+    s.close()
+
+
+def test_parallel_requests_keep_their_own_cancellation_callbacks(tmp_path, monkeypatch):
+    s, _ids = _store(tmp_path)
+    barrier = Barrier(2)
+    actual = {}
+    callbacks = {"REF123": lambda: False, "REF456": lambda: False}
+
+    def token_hits(store, token, q, limit, *, cancelled=None):
+        barrier.wait(timeout=5)
+        actual[token] = cancelled
+        return [], {}, True
+
+    monkeypatch.setattr(search, "_token_hits", token_hits)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        requests = [pool.submit(search.search, s, token, cancelled=callback) for token, callback in callbacks.items()]
+        for request in requests:
+            request.result(timeout=10)
+    assert actual == callbacks
     s.close()

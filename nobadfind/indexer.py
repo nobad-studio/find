@@ -205,6 +205,7 @@ class Indexer:
         self._watched = None             # roots the live watcher covers
         self._stats_at = None            # when _refresh_stats last counted the index
         self._stats_took = 0.0           # and how long that count took
+        self._stats_stamp = None
         self.turbo = None                # turbo.Turbo (engine.py): the optional elevated NTFS reader, or None
         self._walked = {}                # removable root -> when it was last walked
         self.drive_list = []
@@ -483,6 +484,7 @@ class Indexer:
     # ---------- main loop ----------
     def _run(self):
         self._recycled = False
+        self._stats_stamp = None  # SQLite's change stamp belongs to this run's connection
         try:
             try:
                 if self.store.upgrade_text_index():
@@ -603,9 +605,13 @@ class Indexer:
         now = self._clock()
         if self._stats_at is not None and now - self._stats_at < max(STATS_EVERY, COUNT_SHARE * self._stats_took):
             return
+        stamp = self.store.change_stamp()
+        if stamp == self._stats_stamp:
+            return
         self._stats_at = now
         self.status.update(self.store.stats())
         self._stats_took = self._clock() - now
+        self._stats_stamp = stamp  # a write during the count will still trigger the next refresh
 
     def _removable_roots(self, roots):
         rem = {d["root"].lower() for d in winapi.drives() if d["type"] == "removable"}
