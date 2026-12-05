@@ -199,6 +199,10 @@ class Store:
         r = self.db.execute(sql, args).fetchone()
         return r[0] if r else None
 
+    def change_stamp(self):
+        """Changes on this thread's connection and commits on other connections. Compare on the same thread."""
+        return self.db.total_changes, self.one("PRAGMA data_version")
+
     def meta(self, k, default=None):
         v = self.one("SELECT v FROM meta WHERE k=?", (k,))
         return default if v is None else v

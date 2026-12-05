@@ -95,6 +95,25 @@ def test_listing_a_kind_newest_first_uses_an_index(tmp_path):
     assert "files_kind_mtime" in plan and "TEMP B-TREE" not in plan.upper()
 
 
+def test_content_candidate_cap_applies_after_filtering(tmp_path):
+    s = _store(tmp_path, ["notes.txt", "guide.pdf"])
+    s.db.execute("UPDATE files SET kind = 'pdf' WHERE name = 'guide.pdf'")
+    s.db.commit()
+    ids = dict(s.q("SELECT name, id FROM files"))
+    s.set_text(ids["notes.txt"], 1.0, ["orchid"] * 1501)
+    s.set_text(ids["guide.pdf"], 1.0, ["orchid " + "background " * 100])
+    got = search.search(s, "orchid", filters={"kind": "pdf"})["results"]
+    assert [row["name"] for row in got] == ["guide.pdf"]
+    s.close()
+
+
+def test_exact_name_respects_modified_filter(tmp_path):
+    s = _store(tmp_path, ["orchid.pdf"])
+    got = search.search(s, "orchid", now=2_000_000, filters={"modified": "today"})["results"]
+    assert got == []
+    s.close()
+
+
 def _encrypted(tmp_path):
     s = Store(str(tmp_path / "e.db"), str(tmp_path / "e.key"))
     assert s.encrypted
