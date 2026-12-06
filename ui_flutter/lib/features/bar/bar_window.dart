@@ -746,7 +746,7 @@ class _FieldState extends State<_Field> {
       child: Stack(
         children: [
           Positioned.fill(
-            bottom: 10,
+            bottom: 13,
             child: AnimatedContainer(
               duration: NbMotion.of(context, NbMotion.fast),
               padding: const EdgeInsets.symmetric(horizontal: 10),
