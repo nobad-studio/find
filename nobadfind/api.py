@@ -18,7 +18,7 @@ from .settings import goal as settings_goal
 from . import governor as governor_mod
 from . import hardware as hw
 from .const import APP_VER, COUNT_SHARE, DEFAULTS, SAFE_DEFAULTS, SAFE_DEFAULTS_KEEP
-from .indexer import NAME_KINDS
+from .indexer import IDLE_AFTER, NAME_KINDS
 from .kinds import READABLE_EXT
 from .log import log
 from .search import SORTS, search
@@ -32,6 +32,8 @@ STATS_TTL = 10                   # seconds the index counts (Store.stats) are re
 STATS_KEYS = ("files", "with_text", "chunks", "vectors", "name_vectors", "photo_vectors")     # Store.stats' counts
 RATE_WINDOW = 15                 # status polls a progress rate is measured over (about 30 s)
 MAX_PAUSE_S = 24 * 3600
+MODEL_CACHE_INTERVAL = 24 * 3600
+MODEL_CACHE_AGE = 7 * 24 * 3600
 QUIT_TIMEOUT = 15                # seconds a quit may take before the process ends anyway
 PHASES = (("names", "Finding file names"), ("text", "Reading documents"), ("ocr", "Reading words in pictures"),
           ("meaning", "Learning what files mean"),
@@ -58,6 +60,9 @@ class Api:
         self.here = ""                    # the Explorer folder the hotkey was pressed in (engine.here_finder)
         self._model = {"state": "ready" if embed.model_ready() else "missing", "got": 0, "size": 0, "error": ""}
         self._photo_model = {"state": "ready" if photo.model_ready() else "missing", "got": 0, "size": 0, "error": ""}
+        self._mdl = {}
+        self._mdl_lock = threading.Lock()
+        self._model_cache_due = 0
         self._governor = None             # set by engine.py (the status page reads the governor, the activity log,
         self._activity = None             # and what was learned about apps); None in tests
         self._apps = None
@@ -1245,9 +1250,10 @@ class Api:
     def download_model(self):
         if not self._settings.get("allow_model_download"):
             return {"ok": False, "error": "Allow the download in Settings first."}
-        if self._model["state"] == "downloading":
-            return {"ok": True}
-        self._model.update(state="downloading", got=0, error="")
+        with self._mdl_lock:
+            if self._model["state"] == "downloading":
+                return {"ok": True}
+            self._model.update(state="downloading", got=0, error="")
 
         def run():
             try:
@@ -1266,9 +1272,10 @@ class Api:
         """The photo model (about 211 MB): same pinned, hash-checked download as the text model."""
         if not self._settings.get("allow_photo_model_download"):
             return {"ok": False, "error": "Allow the photo model download in Settings first."}
-        if self._photo_model["state"] == "downloading":
-            return {"ok": True}
-        self._photo_model.update(state="downloading", got=0, error="")
+        with self._mdl_lock:
+            if self._photo_model["state"] == "downloading":
+                return {"ok": True}
+            self._photo_model.update(state="downloading", got=0, error="")
         done = {}
 
         def progress(name, got, size):
@@ -1296,6 +1303,20 @@ class Api:
 
     def _mdir(self):
         return self._models_dir or models.DATA_DIR
+
+    def maintain_model_cache(self):
+        """Run infrequently while idle. A download registers under this lock before touching its files."""
+        if not self._settings.get("clean_model_cache") or self._clock() < self._model_cache_due:
+            return
+        if winapi.idle_seconds() < IDLE_AFTER:
+            return
+        with self._mdl_lock:
+            if any(s["state"] == "downloading" for s in (self._model, self._photo_model, *self._mdl.values())):
+                return
+            self._model_cache_due = self._clock() + MODEL_CACHE_INTERVAL
+            removed = models.clean_download_cache(self._mdir(), self._wall() - MODEL_CACHE_AGE)
+        if removed:
+            log(f"model cache cleanup removed {removed} abandoned download files")
 
     def _text_in_use(self):
         """The text model whose vectors search uses now (or the one chosen, before there are any)."""
@@ -1454,9 +1475,7 @@ class Api:
             return {"ok": False, "error": "There's nothing to download for that."}
         if consent != "DOWNLOAD":
             return {"ok": False, "error": "A model is only downloaded when you say Download."}
-        self._mdl = getattr(self, "_mdl", {})
-        lock = self.__dict__.setdefault("_mdl_lock", threading.Lock())
-        with lock:
+        with self._mdl_lock:
             if self._mdl.get(mid, {}).get("state") == "downloading":
                 return {"ok": True, "error": ""}            # already on its way: one download per model
             self._mdl[mid] = {"state": "downloading", "got": 0, "size": 0, "error": ""}

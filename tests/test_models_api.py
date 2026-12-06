@@ -425,3 +425,57 @@ def test_reset_suggested_keeps_photo_when_models_were_measured_but_none_is_sugge
 def test_chosen_is_false_for_talk_models_and_runtimes(a):
     by = {m["id"]: m for m in a.models()["models"]}
     assert not by["smolvlm2-500m"]["chosen"] and not by["llama-cpu"]["chosen"]
+
+
+def test_background_model_cache_cleanup_requires_consent_and_idle(a, monkeypatch):
+    now = 2 * api_mod.MODEL_CACHE_AGE
+    a._wall = lambda: now
+    a._clock = lambda: now
+    d = models.model_dir("minilm-l6-v2", a._models_dir)
+    os.makedirs(d)
+    part = os.path.join(d, "model.onnx.dl.part")
+    with open(part, "wb") as f:
+        f.write(b"interrupted download")
+    old = now - api_mod.MODEL_CACHE_AGE - 1
+    os.utime(part, (old, old))
+
+    monkeypatch.setattr(api_mod.winapi, "idle_seconds", lambda: 300)
+    assert not a._settings.get("clean_model_cache")
+    a.maintain_model_cache()
+    assert os.path.exists(part)
+    a._settings.update({"clean_model_cache": True})
+
+    monkeypatch.setattr(api_mod.winapi, "idle_seconds", lambda: 0)
+    a.maintain_model_cache()
+    assert os.path.exists(part)
+    monkeypatch.setattr(api_mod.winapi, "idle_seconds", lambda: 300)
+
+    for state in (a._model, a._photo_model, a._mdl.setdefault("llama-cpu", {})):
+        state["state"] = "downloading"
+        a.maintain_model_cache()
+        assert os.path.exists(part)
+        state["state"] = "missing"
+    a.maintain_model_cache()
+    assert not os.path.exists(part)
+    assert a._model_cache_due == now + api_mod.MODEL_CACHE_INTERVAL
+
+
+def test_model_cache_cleanup_only_removes_old_download_artifacts(a):
+    from pathlib import Path
+
+    folder = Path(models.model_dir("minilm-l6-v2", a._models_dir))
+    runtime = Path(models.model_dir("llama-cpu", a._models_dir))
+    zip_name = models.get("llama-cpu")["files"]["zip"][0]
+    dll = next(iter(models.get("llama-cpu")["files_in_zip"]))
+    removed = [folder / "model.onnx.part", runtime.parent / (zip_name + ".dl.part"),
+               runtime.with_name(runtime.name + ".part") / dll]
+    kept = [folder / "model.onnx", folder / "unrelated.part", runtime / dll,
+            runtime.with_name(runtime.name + ".old") / dll, folder / "model.onnx.dl.part"]
+    for path in removed + kept:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"sample")
+        mtime = 1000 if path == kept[-1] else 500
+        os.utime(path, (mtime, mtime))
+    assert models.clean_download_cache(a._models_dir, 1000) == len(removed)
+    assert not any(p.exists() for p in removed)
+    assert all(p.exists() for p in kept)

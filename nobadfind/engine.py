@@ -584,6 +584,8 @@ def run(stop=None, open_ui=None, lock=None):
                 launcher.refresh_in_background()
             if n % 600 == 30:                                 # What to index's counts, ready before it opens
                 api.warm_scope_info()
+            if n % 600 == 240 and settings.get("clean_model_cache"):
+                later.put(api.maintain_model_cache)
             icon = tray_box["icon"]
             if icon is not None and n % 10 == 0:          # the tooltip follows the level and the count (5 s)
                 now = icon.tip()

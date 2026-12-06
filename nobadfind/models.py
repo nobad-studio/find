@@ -13,6 +13,7 @@ Tiers (the spec's table):
 import json
 import math
 import os
+import stat
 
 from .const import DATA_DIR, MODEL_FILES, MODEL_REV
 from . import llama_pins
@@ -340,6 +341,51 @@ def ids(feature=None):
 def model_dir(mid, data_dir=DATA_DIR):
     m = _BY_ID[mid]
     return os.path.join(data_dir, m.get("dir") or os.path.join("models", mid))
+
+
+def clean_download_cache(data_dir, older_than):
+    """Remove only catalogued download artifacts, without traversing redirected directories."""
+    def ordinary(path, kind):
+        try:
+            info = os.lstat(path)
+        except OSError:
+            return None
+        if kind(info.st_mode) and not getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            return info
+        return None
+
+    def clean(folder, names):
+        parent = data_dir
+        for component in os.path.relpath(folder, data_dir).split(os.sep):
+            parent = os.path.join(parent, component)
+            if not ordinary(parent, stat.S_ISDIR):
+                return 0
+        count = 0
+        for name in names:
+            path = os.path.join(folder, name)
+            info = ordinary(path, stat.S_ISREG)
+            if info is not None and info.st_mtime < older_than:
+                try:
+                    os.unlink(path)
+                except OSError:
+                    continue
+                count += 1
+        return count
+
+    if not ordinary(data_dir, stat.S_ISDIR):
+        return 0
+    removed = 0
+    for m in CATALOG:
+        if m["builtin"]:
+            continue
+        folder = model_dir(m["id"], data_dir)
+        if m["feature"] == "runtime":
+            archive = m["files"]["zip"][0]
+            removed += clean(os.path.dirname(folder), (archive, archive + ".dl.part"))
+            removed += clean(folder + ".part", m["files_in_zip"])
+        else:
+            removed += clean(folder, (name + suffix for name in m["files"] for suffix in (".part", ".dl.part")))
+    return removed
 
 
 def ready(mid, data_dir=DATA_DIR):

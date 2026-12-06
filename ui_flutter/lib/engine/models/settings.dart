@@ -60,6 +60,7 @@ class Settings {
     // 1.2.0: browser history, bookmarks, downloads (and saved logins' site + user name); Settings > Privacy
     'browser_data': 'off',
     'models_stay_loaded': false,
+    'clean_model_cache': false,
     'update_check': true,
     'notify_toasts': true,
     'notify_level': 'warning',

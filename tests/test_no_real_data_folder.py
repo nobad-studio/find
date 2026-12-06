@@ -1,6 +1,7 @@
 """The guard in conftest: no test touches the user's real data folder, the network or a window."""
 import inspect
 import os
+import threading
 import time
 
 import pytest
@@ -47,6 +48,7 @@ def test_the_two_downloads_create_nothing_under_the_real_folder(monkeypatch):
     monkeypatch.setattr(os, "makedirs", lambda p, *a, **k: made.append(str(p)))     # records, creates nothing
     a = api_mod.Api.__new__(api_mod.Api)
     a._settings, a._indexer = S(), None
+    a._mdl_lock = threading.Lock()
     a._model = {"state": "missing", "got": 0, "size": 0, "error": ""}
     a._photo_model = dict(a._model)
     assert a.download_model()["ok"] and a.download_photo_model()["ok"]

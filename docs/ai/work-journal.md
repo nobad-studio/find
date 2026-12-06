@@ -33,3 +33,7 @@ Use [private vulnerability reporting](https://github.com/nobad-studio/find/secur
 - Keep the quick-bar file list virtualized and calculate the optional “Less sure” separator once per answer. Arrow-key navigation no longer creates a list of row numbers for the whole answer. The scroll position follows the selected result when a new answer arrives.
 - The portable search-scale tests and all quick-bar widget tests passed. Windows SQLCipher behavior and installer checks run in CI. Whole-PC cold-search latency still needs measuring on Windows.
 - A paired Linux test with 100,000 synthetic file rows and 16 queries returned identical ordered results. For fresh databases after a WAL checkpoint, the filename trigram table went from 45.3 MB to 8.0 MB and the entire database went from 100.4 MB to 63.1 MB. Across 20 warm repetitions, median search latency was 20.28 ms before and 20.15 ms after. The 95th percentile was 1,793 ms before and 1,764 ms after.
+
+## 2026-12-06 — Opt-in model cache cleanup
+
+Settings → Models & languages → Model storage now offers **Clean up unfinished model downloads**, off by default. The engine checks in the background when Windows is idle and runs a cleanup at most daily per engine session. It removes only known model and runtime download artifacts older than seven days. The download lock prevents cleanup from overlapping a model download. Installed weights, installed runtimes, runtime rollback copies, and unrelated files are preserved.

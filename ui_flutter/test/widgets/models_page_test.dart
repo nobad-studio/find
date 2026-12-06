@@ -208,6 +208,18 @@ void main() {
     expect(engine.settingsSet.last, {'models_stay_loaded': true});
   });
 
+  testWidgets('unfinished model download cleanup is opt in', (tester) async {
+    final engine = FakeEngine();
+    await openModels(tester, engine);
+    final sw = find.byWidgetPredicate((w) => w is NbSwitch && w.label == 'Clean up unfinished model downloads');
+    expect(tester.widget<NbSwitch>(sw).value, isFalse);
+    await tester.ensureVisible(sw);
+    await tester.tap(sw);
+    await tester.pumpAndSettle();
+    expect(engine.settingsSet.last, {'clean_model_cache': true});
+    expect(tester.widget<NbSwitch>(sw).value, isTrue);
+  });
+
   testWidgets('2026-11-21: Your PC shows what is free right now, and a model that does not fit now says why', (
     tester,
   ) async {

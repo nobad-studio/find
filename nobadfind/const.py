@@ -186,6 +186,7 @@ DEFAULTS = {
     # predate it with meaning or photo search on count as done (Settings)
     "setup_offer": "pending",
     "update_check": True,           # look for a newer NOBAD Find once a day (GitHub, nobad-studio/find; update.py)
+    "clean_model_cache": False,     # opt in to removing abandoned model download files while idle
     "models_stay_loaded": False,    # on: models stay in memory (instant searches, more memory); off: freed when idle
     "tray": True,                   # NOBAD Find's icon in the notification area (the engine's, works with the UI closed)
     "text_model": "minilm-l6-v2",   # meaning model (models.CATALOG, feature "text"); used once it is downloaded

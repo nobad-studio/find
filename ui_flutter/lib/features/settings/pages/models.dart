@@ -178,6 +178,17 @@ class _Catalogue extends StatelessWidget {
           groups: [...byOutcome(info.byFeature('talk')), ('Runtime', info.byFeature('runtime'))],
           m: m,
         ),
+        const SettingsGroup(
+          'Model storage',
+          icon: NbGlyph.drive,
+          rows: [
+            SwitchSetting(
+              'clean_model_cache',
+              'Clean up unfinished model downloads',
+              'When the PC is idle, clear temporary download files older than a week. Installed models stay available.',
+            ),
+          ],
+        ),
       ],
     );
   }
