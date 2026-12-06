@@ -1,5 +1,21 @@
 # NOBAD Find changelog
 
+## 1.3.1 · 2026-12-06
+
+### Added
+
+- The shortcut search bar has the same filters as the main search window. Press Alt+F to open them. Filters work without typing a query, and Alt+Enter carries the query and filters into the full window.
+- The rounded shortcut field has a clear button and shows the same progress indicator as the main window during slower searches.
+
+### Fixed
+
+- Pressing Enter while the current search is still running uses that request. Replies from earlier input no longer replace the current results.
+
+### Changed
+
+- Common short filename prefixes match much faster by looking up candidate file IDs once per search. Filename matching and result ordering are preserved.
+- The shortcut bar waits briefly before requesting a thumbnail as you move through results.
+
 ## 1.3.0 · 2026-12-06
 
 ### Added

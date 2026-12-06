@@ -1,1 +1,2 @@
 - 1.3.0 adds a destination for new model downloads and keeps verified installations at their recorded locations. See the [work journal](work-journal.md).
+- 1.3.1 brings full filters and progress feedback to the shortcut bar and speeds up common filename prefixes. See the [work journal](work-journal.md).
