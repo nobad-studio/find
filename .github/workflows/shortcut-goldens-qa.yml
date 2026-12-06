@@ -29,21 +29,19 @@ jobs:
 
       - name: Capture shortcut bar references
         working-directory: ui_flutter
-        run: flutter test --update-goldens --name "quick find bar" test/golden
+        run: flutter test --update-goldens --name "results as cards" test/golden
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: shortcut-bar-goldens
           path: |
-            ui_flutter/test/golden/bar_dark.png
-            ui_flutter/test/golden/bar_filters_dark.png
-            ui_flutter/test/golden/smart_bar_dark.png
-            ui_flutter/test/golden/smart_bar_more_dark.png
+            ui_flutter/test/golden/cards_860_dark.png
+            ui_flutter/test/golden/cards_1180_dark.png
           if-no-files-found: error
           retention-days: 1
       - name: Export synthetic screenshots in check logs
         shell: pwsh
         run: |
-          foreach ($name in @('bar_dark.png', 'bar_filters_dark.png', 'smart_bar_dark.png', 'smart_bar_more_dark.png')) {
+          foreach ($name in @('cards_860_dark.png', 'cards_1180_dark.png')) {
             $path = Join-Path 'ui_flutter/test/golden' $name
             $encoded = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path $path).Path))
             Write-Output "FIND_GOLDEN_SHA $name $((Get-FileHash $path -Algorithm SHA256).Hash)"
