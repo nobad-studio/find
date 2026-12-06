@@ -138,7 +138,11 @@ def methods(api, events=None):
         """The quick find bar's Alt+Enter: the main window comes up with the same words typed in."""
         text = _text(params, "text")
         if events is not None:
-            (getattr(events, "open_window", None) or events.show)("main", text)    # starts it when it's closed
+            show = getattr(events, "open_window", None) or events.show
+            if "filters" in params:
+                show("main", text, filters=_filters(params))
+            else:
+                show("main", text)
         return {"ok": True}
 
     return {"search": search,

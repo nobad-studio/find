@@ -12,8 +12,9 @@ import '../app/theme/tokens.dart';
 import 'glass.dart';
 
 class MenuGlass extends StatefulWidget {
-  const MenuGlass({super.key, required this.children});
+  const MenuGlass({super.key, required this.children, this.maxHeight});
   final List<Widget> children;
+  final double? maxHeight;
 
   /// Room left around the glass for its shadow (the menu panel clips).
   static const room = 14.0;
@@ -22,7 +23,9 @@ class MenuGlass extends StatefulWidget {
   static const radius = 16.0;
 
   /// [items] as the menu's one child: pass this to MenuAnchor.menuChildren.
-  static List<Widget> wrap(List<Widget> items) => [MenuGlass(children: items)];
+  static List<Widget> wrap(List<Widget> items, {double? maxHeight}) => [
+    MenuGlass(maxHeight: maxHeight, children: items),
+  ];
 
   /// A menu position that puts the glass's corner (not its shadow room) at [p].
   static Offset at(Offset p) => p - const Offset(room, room);
@@ -59,17 +62,24 @@ class _MenuGlassState extends State<MenuGlass> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: widget.children,
+    );
+    final maxHeight = widget.maxHeight;
     final glass = Padding(
       padding: const EdgeInsets.all(MenuGlass.room),
       child: Glass(
         level: GlassLevel.blur,
         radius: MenuGlass.radius,
         padding: const EdgeInsets.all(NbSpace.x1),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: widget.children,
-        ),
+        child: maxHeight == null
+            ? content
+            : ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxHeight),
+                child: SingleChildScrollView(primary: false, child: content),
+              ),
       ),
     );
     return AnimatedBuilder(

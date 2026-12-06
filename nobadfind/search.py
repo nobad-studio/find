@@ -196,8 +196,9 @@ def _name_hits(store, q, limit):
         likes = [_like(t) for t in long_terms + ([] if use_words else short)]
         predicates = ["f.name LIKE ? ESCAPE '\\'" for _ in likes]
         if use_words:
-            # Test the indexed word prefix at this row, preserving boundaries and diacritics.
-            predicates.append("EXISTS (SELECT 1 FROM names_w WHERE rowid=f.id AND names_w MATCH ?)")
+            # Build the matching ID set once, then use it in the length-ordered walk.
+            # A correlated MATCH repeated the prefix query for every candidate file.
+            predicates.append(parts[-1])
             likes.append(pargs[-1])
         cond = " AND ".join(predicates)
         rows = store.q(f"SELECT f.id FROM files f INDEXED BY files_namelen WHERE {cond}{where} "

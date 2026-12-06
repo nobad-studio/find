@@ -478,9 +478,12 @@ def test_show_to_main_and_here_events():
     e.conn.events.update({"show", "here"})
     e.events.show("bar")
     call(e.methods, "to_main", {"text": "tax pdf"}, e.conn)
+    filters = {"kind": "pdf", "sort": "newest"}
+    call(e.methods, "to_main", {"text": "", "filters": filters}, e.conn)
     e.events.here("C:\\Users\\me\\Downloads")
     assert [m["params"] for m in e.conn.sent if "method" in m] == [
-        {"what": "bar", "text": None}, {"what": "main", "text": "tax pdf"}, {"path": "C:\\Users\\me\\Downloads"}]
+        {"what": "bar", "text": None}, {"what": "main", "text": "tax pdf"},
+        {"what": "main", "text": "", "filters": filters}, {"path": "C:\\Users\\me\\Downloads"}]
 
 
 def test_download_speed_counts_from_the_last_change():

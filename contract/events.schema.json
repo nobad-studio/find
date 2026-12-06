@@ -119,7 +119,8 @@
             "string",
             "null"
           ]
-        }
+        },
+        "filters": {"$ref": "methods.schema.json#/$defs/filters"}
       },
       "required": [
         "what",

@@ -4,6 +4,7 @@
 /// shown as plain text (Text / TextSpan), never parsed as markup.
 library;
 
+import 'json.dart' show jMap;
 import 'safe_text.dart';
 
 export 'format.dart' show humanSize;
@@ -515,6 +516,14 @@ class SearchFilters {
       sort: k == 'launcher' ? '' : sort,
       browser: k == 'browser' ? browser : '',
       visited: k == 'browser' ? visited : '',
+    );
+  }
+
+  factory SearchFilters.fromJson(Object? value) {
+    final m = jMap(value);
+    return SearchFilters(
+      kind: _str(m['kind']), modified: _str(m['modified']), size: _str(m['size']),
+      folder: _str(m['folder']), sort: _str(m['sort']), browser: _str(m['browser']), visited: _str(m['visited']),
     );
   }
 

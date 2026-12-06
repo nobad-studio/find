@@ -16,7 +16,7 @@ void main() {
     test('words handed over by the bar wait until the search screen takes them', () {
       final f = FindController(FakeEngine(), debounce: Duration.zero);
       f.handOver('tax pdf');
-      expect(f.takeHandOver(), 'tax pdf');
+      expect(f.takeHandOver(), ('tax pdf', null));
       expect(f.takeHandOver(), isNull);
       f.dispose();
     });

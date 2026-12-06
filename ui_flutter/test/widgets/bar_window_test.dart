@@ -62,6 +62,49 @@ void main() {
     expect(list.controller!.offset, 0);
   });
 
+  testWidgets('shortcut filters search even with an empty query and transfer to the main window', (tester) async {
+    final engine = FakeEngine();
+    final w = await pumpBar(tester, engine);
+    final show = engine.events.firstWhere((e) => e is ShowEvent && e.what == 'main');
+    await tester.tap(find.text('Filters'));
+    await tester.pumpAndSettle();
+    expect(w.fits.last, 1);
+    await tester.tap(find.text('Any kind'));
+    await tester.pumpAndSettle();
+    expect(w.fits.last, BarSize.maxRows);
+    await tester.tap(find.text('PDFs'));
+    await tester.pumpAndSettle();
+    expect(engine.searches.last, '');
+    expect(engine.searchFilters.last.kind, 'pdf');
+    expect(engine.channels.last, 'bar');
+    expect(find.byType(BarPreview), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pumpAndSettle();
+    final request = await show as ShowEvent;
+    expect(request.text, '');
+    expect(request.filters?.kind, 'pdf');
+  });
+
+  testWidgets('a slow shortcut search shows the shared ring and Enter reuses it', (tester) async {
+    final engine = FakeEngine()..searchDelay = const Duration(milliseconds: 450);
+    await pumpBar(tester, engine);
+    await tester.enterText(find.byType(TextField), 'tax');
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(find.byKey(const ValueKey('searching-ring')), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(engine.searches.where((q) => q == 'tax'), hasLength(1));
+    expect(engine.opened, hasLength(1));
+    expect(find.byKey(const ValueKey('searching-ring')), findsNothing);
+  });
+
   testWidgets('slow Enter is cancelled by Escape', (tester) async {
     final engine = FakeEngine()..searchDelay = const Duration(milliseconds: 250);
     await pumpBar(tester, engine);
@@ -187,7 +230,10 @@ void main() {
     final engine = FakeEngine(files: manyFiles(1));
     await pumpBar(tester, engine, rows: 1);
     await type(tester, 'report');
-    final shown = find.descendant(of: find.byType(ListView), matching: find.textContaining('Archive')); // not the preview
+    final shown = find.descendant(
+      of: find.byType(ListView),
+      matching: find.textContaining('Archive'),
+    ); // not the preview
     expect(shown, findsOneWidget);
     expect(tester.widget<Text>(shown).data, startsWith('…'));
   });

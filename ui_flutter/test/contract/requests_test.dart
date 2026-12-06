@@ -63,8 +63,11 @@ Future<Object?> make(EngineClient c, String m, Map<String, Object?> p) {
       return c.thumbnail(id);
     case 'here_folder':
       return c.hereFolder();
-    case 'to_main' when p['text'] is String:
-      return c.toMain(p['text'] as String);
+    case 'to_main' when p['text'] is String && (p['filters'] == null || p['filters'] is Map):
+      return c.toMain(
+        p['text'] as String,
+        filters: p['filters'] == null ? null : SearchFilters.fromJson(p['filters']),
+      );
     case 'status':
       return c.status();
     case 'status_full':

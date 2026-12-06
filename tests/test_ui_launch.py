@@ -159,3 +159,15 @@ def test_window_of_follows_subscriptions_and_reports():
     c = Conn([])
     c.shown.add("bar")
     assert window_of(c) == "bar"
+
+
+def test_filter_only_search_survives_a_cold_main_window():
+    clients = [Conn(BAR_SUBS)]
+    _events, ui, started = _wired(clients)
+    filters = {"kind": "pdf", "sort": "newest"}
+    ui.show("main", "", filters=filters)
+    assert len(started) == 1
+    ui.started(None, "bar")
+    clients.append(Conn(MAIN_SUBS))
+    ui.started(None, "main")
+    assert clients[-1].sent[-1]["params"] == {"what": "main", "text": "", "filters": filters}

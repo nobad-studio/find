@@ -404,7 +404,8 @@
           "text": {
             "type": "string",
             "maxLength": 2000
-          }
+          },
+          "filters": {"$ref": "#/$defs/filters"}
         },
         "additionalProperties": false,
         "examples": [

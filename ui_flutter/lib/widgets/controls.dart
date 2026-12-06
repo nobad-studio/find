@@ -158,6 +158,8 @@ class NbSelect extends StatefulWidget {
     this.compact = false,
     this.label,
     this.maxWidth = 260,
+    this.menuHeight,
+    this.onMenuChanged,
   });
   final String value;
   final List<(String, String)> options;
@@ -166,6 +168,8 @@ class NbSelect extends StatefulWidget {
   final bool compact;
   final String? label;
   final double maxWidth;
+  final double? menuHeight;
+  final ValueChanged<bool>? onMenuChanged;
 
   @override
   State<NbSelect> createState() => _NbSelectState();
@@ -180,6 +184,8 @@ class _NbSelectState extends State<NbSelect> {
     final current = widget.options.firstWhere((o) => o.$1 == widget.value, orElse: () => widget.options.first);
     return MenuAnchor(
       controller: _menu,
+      onOpen: widget.onMenuChanged == null ? null : () => widget.onMenuChanged!(true),
+      onClose: widget.onMenuChanged == null ? null : () => widget.onMenuChanged!(false),
       alignmentOffset: MenuGlass.at(const Offset(0, 4)),
       menuChildren: MenuGlass.wrap([
         for (final o in widget.options)
@@ -206,7 +212,7 @@ class _NbSelectState extends State<NbSelect> {
               ),
             ),
           ),
-      ]),
+      ], maxHeight: widget.menuHeight),
       builder: (context, menu, _) => Pressable(
         onTap: () => menu.isOpen ? menu.close() : menu.open(),
         semanticLabel: widget.label == null ? current.$2 : '${widget.label}: ${current.$2}',

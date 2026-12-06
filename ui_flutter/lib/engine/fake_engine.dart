@@ -490,7 +490,7 @@ class FakeEngine implements EngineApi {
   Future<String> hereFolder() => _answer('here_folder', () => here);
 
   @override
-  Future<void> toMain(String text) => _answer('to_main', () => emit(ShowEvent('main', text: text)));
+  Future<void> toMain(String text, {SearchFilters? filters}) => _answer('to_main', () => emit(ShowEvent('main', text: text, filters: filters)));
 
   // ---------- status ----------
   @override

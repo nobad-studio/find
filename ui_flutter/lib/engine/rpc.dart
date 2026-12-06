@@ -353,7 +353,7 @@ class EngineClient {
 
   Future<String> pathOf(int id) async => jStr(jMap(await call('path_of', {'id': id}))['path']);
   Future<String> hereFolder() async => jStr(jMap(await call('here_folder'))['path']);
-  Future<void> toMain(String text) => call('to_main', {'text': _cap(text)});
+  Future<void> toMain(String text, {SearchFilters? filters}) => call('to_main', {'text': _cap(text), if (filters != null) 'filters': filters.toJson()});
 
   // ---- 0.8.5 smart search ----
   Future<Suggestions> suggest(String text, {String channel = 'main'}) async =>
