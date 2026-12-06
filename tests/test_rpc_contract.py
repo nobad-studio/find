@@ -75,7 +75,8 @@ def test_settings_schema_has_every_setting():
     from nobadfind.const import DEFAULTS
     s = METHODS["$defs"]["settings"]
     assert set(s["properties"]) == set(s["required"]) == set(DEFAULTS)
-    assert set(METHODS["$defs"]["settings_changes"]["properties"]) == set(DEFAULTS) - {"wsearch_prev", "turbo", "settings_rev"}
+    internal = {"wsearch_prev", "turbo", "settings_rev", "model_locations"}
+    assert set(METHODS["$defs"]["settings_changes"]["properties"]) == set(DEFAULTS) - internal
     check(DEFAULTS, s)
 
 

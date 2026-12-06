@@ -326,7 +326,7 @@ class FakeApi:
                         "builtin": bool(m["builtin"]), "state": state, "capable": ok, "capable_reason": why,
                         "recommended": choice.get(m["feature"]) == m["id"],
                         "quality": dict(m["quality"]) if m.get("quality") else None,
-                        "dir": "" if m["builtin"] else "C:\\Users\\me\\AppData\\Local\\NOBAD\\Find\\"
+                        "dir": "" if m["builtin"] or state not in ("active", "ready") else "C:\\Users\\me\\AppData\\Local\\NOBAD\\Find\\"
                                + (m.get("dir") or "models\\" + m["id"])})
         return {"pc": pc, "tier_recommended": rec, "tier_current": cat.tier_current(self.settings, focus),
                 "language_focus": focus, "models": out}
@@ -407,8 +407,8 @@ class FakeApi:
         """Like Api.model_folder: an id only; a built-in model has no folder (no Explorer here)."""
         from nobadfind import models as cat
         m = cat.get(mid)
-        if m is None or m["builtin"]:
-            return {"ok": False, "error": "That model is part of Windows: it has no folder of its own."}
+        if m is None or m["builtin"] or mid not in self.ready:
+            return {"ok": False, "error": "This model has no installed download folder."}
         return {"ok": True}
 
     def model_remove(self, mid):

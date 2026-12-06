@@ -175,26 +175,50 @@ void main() {
     expect(find.text('multilingual-e5-small'), findsNothing);
   });
 
-  testWidgets('0.9.0: Details show where a model is downloaded, and Open folder asks the engine to open it', (
-    tester,
-  ) async {
-    final engine = FakeEngine();
+  for (final installed in [false, true]) {
+    testWidgets('download folder appears only for an installed model ($installed)', (tester) async {
+      final engine = FakeEngine();
+      if (installed) {
+        final info = engine.modelsInfo;
+        engine.modelsInfo = ModelsInfo(
+          pc: info.pc, tierRecommended: info.tierRecommended, tierCurrent: info.tierCurrent,
+          languageFocus: info.languageFocus,
+          models: [for (final m in info.models) m.id == 'siglip-base' ? m.withState(ModelUseState.ready) : m],
+        );
+      }
+      await openModels(tester, engine);
+      const folder = r'C:\Users\me\AppData\Local\NOBAD\Find\photo-model';
+      final card = find.ancestor(
+        of: find.text('SigLIP base'),
+        matching: find.byWidgetPredicate((w) => '${w.runtimeType}' == '_ModelRow'),
+      );
+      final details = find.descendant(of: card, matching: find.text('Details'));
+      await tester.ensureVisible(details);
+      await tester.tap(details);
+      await tester.pumpAndSettle();
+      expect(find.text(folder), installed ? findsOneWidget : findsNothing);
+      expect(find.text('Open folder'), installed ? findsOneWidget : findsNothing);
+      if (installed) {
+        await tester.tap(find.text('Open folder'));
+        await tester.pumpAndSettle();
+        expect(engine.calls, contains('model_folder'));
+      }
+    });
+  }
+
+  testWidgets('choose and reset the destination for future downloads', (tester) async {
+    final engine = FakeEngine()..pickAnswer = r'D:\Downloads';
     await openModels(tester, engine);
-    const folder = r'C:\Users\me\AppData\Local\NOBAD\Find\photo-model';
-    expect(find.text(folder), findsNothing); // folded away until Details
-    final card = find.ancestor(
-      of: find.text('SigLIP base'),
-      matching: find.byWidgetPredicate((w) => '${w.runtimeType}' == '_ModelRow'),
-    );
-    final details = find.descendant(of: card, matching: find.text('Details'));
-    await tester.ensureVisible(details);
-    await tester.tap(details);
+    final choose = find.text('Choose folder');
+    await tester.ensureVisible(choose);
+    await tester.tap(choose);
     await tester.pumpAndSettle();
-    expect(find.text(folder), findsOneWidget);
-    expect(find.textContaining('SHA-256 are checked before use'), findsWidgets);
-    await tester.tap(find.text('Open folder'));
+    expect(engine.settingsSet.last, {'model_download_parent': r'D:\Downloads'});
+    final reset = find.text('Use default');
+    await tester.ensureVisible(reset);
+    await tester.tap(reset);
     await tester.pumpAndSettle();
-    expect(engine.calls, contains('model_folder'));
+    expect(engine.settingsSet.last, {'model_download_parent': ''});
   });
 
   testWidgets('0.9.0: Keep models loaded is a switch, off by default', (tester) async {
@@ -206,6 +230,18 @@ void main() {
     await tester.tap(sw);
     await tester.pumpAndSettle();
     expect(engine.settingsSet.last, {'models_stay_loaded': true});
+  });
+
+  testWidgets('unfinished model download cleanup is opt in', (tester) async {
+    final engine = FakeEngine();
+    await openModels(tester, engine);
+    final sw = find.byWidgetPredicate((w) => w is NbSwitch && w.label == 'Clean up unfinished model downloads');
+    expect(tester.widget<NbSwitch>(sw).value, isFalse);
+    await tester.ensureVisible(sw);
+    await tester.tap(sw);
+    await tester.pumpAndSettle();
+    expect(engine.settingsSet.last, {'clean_model_cache': true});
+    expect(tester.widget<NbSwitch>(sw).value, isTrue);
   });
 
   testWidgets('2026-11-21: Your PC shows what is free right now, and a model that does not fit now says why', (

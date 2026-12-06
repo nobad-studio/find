@@ -95,6 +95,25 @@ def test_listing_a_kind_newest_first_uses_an_index(tmp_path):
     assert "files_kind_mtime" in plan and "TEMP B-TREE" not in plan.upper()
 
 
+def test_content_candidate_cap_applies_after_filtering(tmp_path):
+    s = _store(tmp_path, ["notes.txt", "guide.pdf"])
+    s.db.execute("UPDATE files SET kind = 'pdf' WHERE name = 'guide.pdf'")
+    s.db.commit()
+    ids = dict(s.q("SELECT name, id FROM files"))
+    s.set_text(ids["notes.txt"], 1.0, ["orchid"] * 1501)
+    s.set_text(ids["guide.pdf"], 1.0, ["orchid " + "background " * 100])
+    got = search.search(s, "orchid", filters={"kind": "pdf"})["results"]
+    assert [row["name"] for row in got] == ["guide.pdf"]
+    s.close()
+
+
+def test_exact_name_respects_modified_filter(tmp_path):
+    s = _store(tmp_path, ["orchid.pdf"])
+    got = search.search(s, "orchid", now=2_000_000, filters={"modified": "today"})["results"]
+    assert got == []
+    s.close()
+
+
 def _encrypted(tmp_path):
     s = Store(str(tmp_path / "e.db"), str(tmp_path / "e.key"))
     assert s.encrypted
@@ -182,3 +201,53 @@ def test_the_pipe_checks_the_channel():
     bad = protocol.handle_line(json.dumps({"jsonrpc": "2.0", "id": 2, "method": "search",
                                            "params": {"text": "x", "channel": "../../x"}}), m, Conn())
     assert "result" in ok and seen == ["home"] and bad["error"]["code"] == -32602
+
+def test_distinct_files_survive_repeated_matching_chunks(tmp_path):
+    s = _store(tmp_path, ["a.txt", "b.txt"])
+    ids = dict(s.q("SELECT name, id FROM files"))
+    s.set_text(ids["a.txt"], 1.0, ["orchid"] * 1501)
+    s.set_text(ids["b.txt"], 1.0, ["orchid " + "background " * 100])
+    results = search.search(s, "orchid")["results"]
+    assert [r["name"] for r in results] == ["a.txt", "b.txt"]
+    assert all("orchid" in r["snippet"] for r in results)
+    s.close()
+
+
+def test_common_short_names_use_word_prefixes(tmp_path, monkeypatch):
+    s = _store(tmp_path, ["status.txt", "tax.txt", "taxi.txt", "école.txt", "écoles.txt"])
+    s.upgrade_name_index()
+    for word, expected in [("ta", {"tax.txt", "taxi.txt"}), ("ec", {"école.txt", "écoles.txt"})]:
+        for threshold in (2, 20000):
+            monkeypatch.setattr(search, "FTS_PROBE", threshold)
+            assert {r["name"] for r in search.search(s, word)["results"]} == expected
+    s.close()
+
+
+def test_compact_name_index_preserves_results_and_updates(tmp_path):
+    folder = str(tmp_path / "Reports")
+    names = ("annual tax report.txt", "tax summary.txt", "travel budget.txt")
+    paths = [folder + "\\" + name for name in names]
+    s = Store(str(tmp_path / "i.db"), encrypt=False)
+    s.upsert_files([(path, name, folder, ".txt", "text", 10, 1.0, 1.0, 1)
+                    for path, name in zip(paths, names)])
+    with s.db:
+        s.db.execute("DROP TABLE names")
+        s.db.execute("CREATE VIRTUAL TABLE names USING fts5(name, dir, content='files', "
+                     "content_rowid='id', tokenize='trigram')")
+        s.db.execute("INSERT INTO names(names) VALUES('rebuild')")
+
+    def results():
+        return [search.search(s, q, filters=scope)["results"] for q, scope in [
+            ("tax", {}), ("annual tax report.txt", {}), ('"tax report"', {}),
+            ("budget", {"folder": folder}), ("budget", {"folder": str(tmp_path / "Other")}),
+        ]]
+
+    before = results()
+    assert before[0] and before[1] and before[3] and not before[4]
+    assert s.compact_name_index()
+    assert not s.compact_name_index()
+    assert results() == before
+    s.remove_paths([paths[0]])
+    s.upsert_files([(paths[1], "annual tax review.txt", folder, ".txt", "text", 10, 2.0, 1.0, 1)])
+    assert [r["name"] for r in search.search(s, "annual")["results"]] == ["annual tax review.txt"]
+    s.close()

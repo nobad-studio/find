@@ -1,5 +1,28 @@
 # NOBAD Find changelog
 
+## 1.3.0 · 2026-12-06
+
+### Added
+
+- Settings → Models & languages → Model storage lets you choose a local drive and folder for future model and runtime downloads. Previously installed models remain available in their existing folders.
+- The same page offers optional cleanup of abandoned model downloads older than seven days while Windows is idle. It starts off.
+
+### Fixed
+
+- A model or runtime shows its download folder only after installation.
+- Content search ranks each file by its best matching passage, so repeated matches in one document leave room for other files. Short filename prefixes respect word boundaries.
+- Exact filename searches respect the modified-date filter, and simultaneous searches keep their results and cancellation separate.
+- The quick bar keeps file results visible alongside actions. Escape cancels an open that is waiting for search results, and pressing Enter twice during that wait opens the file once. The preview puts the matching passage first.
+
+### Changed
+
+- The filename index stores fewer entries. Existing indexes can reuse the freed database pages.
+- The engine skips index count queries when the database is unchanged. The quick bar does less list work when you move through results.
+
+### Privacy and security
+
+- In-app updates verify the installer against both GitHub’s asset digest and the published checksum.
+
 ## 1.2.0 · 2026-11-24
 
 ### Staying out of your way

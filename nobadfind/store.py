@@ -33,6 +33,11 @@ except ImportError:          # development without SQLCipher: the UI says plainl
 # What an interrupted or failed query raises, from either driver (SQLCipher's isn't a subclass of sqlite3's)
 OperationalError = (sqlite3.OperationalError,) + ((_cipher.OperationalError,) if _cipher is not None else ())
 
+# Folder scoping uses files.path. Keep the column for compatibility with existing triggers,
+# but build trigram postings only for the filename.
+NAMES_FTS = """CREATE VIRTUAL TABLE IF NOT EXISTS names USING fts5(name, dir UNINDEXED,
+  content='files', content_rowid='id', tokenize='trigram')"""
+
 SCHEMA = """
 PRAGMA journal_mode=WAL;
 PRAGMA synchronous=NORMAL;
@@ -43,8 +48,7 @@ CREATE TABLE IF NOT EXISTS files(
   kind TEXT, size INTEGER, mtime REAL, ctime REAL, gen INTEGER DEFAULT 0, text_mtime REAL, text_err TEXT);
 CREATE INDEX IF NOT EXISTS files_mtime ON files(mtime);
 CREATE INDEX IF NOT EXISTS files_kind ON files(kind);
-CREATE VIRTUAL TABLE IF NOT EXISTS names USING fts5(name, dir, content='files', content_rowid='id',
-  tokenize='trigram');
+@NAMES_FTS@;
 CREATE TRIGGER IF NOT EXISTS files_ai AFTER INSERT ON files BEGIN
   INSERT INTO names(rowid, name, dir) VALUES (new.id, new.name, new.dir); END;
 CREATE TABLE IF NOT EXISTS nvecs(file_id INTEGER PRIMARY KEY, v BLOB NOT NULL);
@@ -120,7 +124,8 @@ TEXT_INDEX = "2"
 # "names" table needs three letters; without this, "ta" scanned every row: seconds on a whole-PC index).
 NAME_TOKENIZE = "unicode61 remove_diacritics 2 tokenchars ''" + DEVANAGARI_MARKS + "''"
 NAME_INDEX = "4"
-SCHEMA = SCHEMA.replace("@TEXT_TOKENIZE@", TEXT_TOKENIZE).replace("@NAME_TOKENIZE@", NAME_TOKENIZE)
+SCHEMA = (SCHEMA.replace("@NAMES_FTS@", NAMES_FTS)
+          .replace("@TEXT_TOKENIZE@", TEXT_TOKENIZE).replace("@NAME_TOKENIZE@", NAME_TOKENIZE))
 
 
 # chunks.ord of a kept description (vdesc): the file's read text (OCR) is ord 0, 1, ...; re-reading the file replaces
@@ -199,6 +204,10 @@ class Store:
         r = self.db.execute(sql, args).fetchone()
         return r[0] if r else None
 
+    def change_stamp(self):
+        """Changes on this thread's connection and commits on other connections. Compare on the same thread."""
+        return self.db.total_changes, self.one("PRAGMA data_version")
+
     def meta(self, k, default=None):
         v = self.one("SELECT v FROM meta WHERE k=?", (k,))
         return default if v is None else v
@@ -226,6 +235,23 @@ class Store:
             self.db.commit()
         self._name_index = True
         return True
+
+    def compact_name_index(self):
+        """Remove unused directory postings, keeping the filename tokenizer and positions."""
+        with self.wlock:
+            definition = self.one("SELECT sql FROM sqlite_master WHERE name='names' AND type='table'")
+            if "dir UNINDEXED" in definition:
+                return False
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                self.db.execute("DROP TABLE names")
+                self.db.execute(NAMES_FTS)
+                self.db.execute("INSERT INTO names(names) VALUES('rebuild')")
+                self.db.commit()
+            except BaseException:
+                self.db.rollback()
+                raise
+            return True
 
     def upgrade_text_index(self):
         """Indexes before 0.8.0 split Hindi words at their vowel signs: build the text index again with whole

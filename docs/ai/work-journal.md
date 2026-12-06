@@ -1,0 +1,44 @@
+# NOBAD Find work journal
+
+## 2026-12-05 — Search recall, background work and defensive review
+
+Base revision `69221037b10bad1d50ec17ccba183f188979106f` (1.2.0). This pass covered filename and content candidate selection, exact-token searches, index status refreshes and update verification.
+
+- **Search.** Apply file filters before ranking and capping eligible text chunks. Keep explicit Modified filters for exact filenames. Treat a year embedded in a single identifier as part of that identifier. Exact-token searches keep their cached results and cancellation callback within the request, with cached results keyed by the effective filter scope.
+- **Windows background work.** Skip the six index totals queries when SQLite reports that the database has not changed. Keep the existing refresh throttle during indexing. There is no database migration.
+- **Update verification.** Require GitHub’s SHA-256 asset digest as well as the published checksum file. Tie a cached checksum to the asset’s current metadata before trusting a previously downloaded installer.
+
+The built-in 39-query keyword evaluation produced the same recall@1 and recall@5 before and after (28 of 39, or 71.8%) on Linux without model downloads. Targeted tests cover the crowded candidate list, identifier dates, explicit date filters, request isolation, an unchanged index, database writes on both connections, and updater metadata. The Windows installer, DPAPI, named pipes, power behavior, and optional model quality require Windows validation.
+
+### Open scope
+
+| Priority | Work | Validation |
+| --- | --- | --- |
+| P1 | Profile the Windows tray and caught-up indexer before changing governor timing. Reduce periodic sensor work when idle, with immediate checks when indexing starts or power state changes. | Compare Windows Performance Recorder traces on AC and battery. Measure CPU time, disk reads, wakeups, private memory, and how soon a new file appears in search. |
+| P1 | Add independent publisher verification for in-app updates using a trusted publisher signature or pinned release provenance. | Verify the CI-produced installer on Windows. A missing or mismatched identity must stop installation. |
+| P2 | Measure document ranking with many matching chunks from the same long file. Compare a per-file candidate cap and a bounded reranker using English, Hindi, and mixed queries. | Track recall@5, nDCG@10, and p95 time to results on a whole-PC index. Include filename, content, model and photo queries. |
+
+Use [private vulnerability reporting](https://github.com/nobad-studio/find/security/advisories/new) for security findings. The current work is a source-based review.
+
+## 2026-12-06 — Distinct content results and Windows quick bar
+
+- Content search ranks each eligible file by its best matching chunk before applying the result limit. Repeated matches in a long document previously consumed candidate slots and hid other documents. A regression fixture covers that case. The common-prefix filename path now uses the same indexed word-prefix test as the rare-prefix path.
+- While a search is pending, repeated Enter presses open the selected result once. Escape, changing the query, or reopening the bar invalidates the pending activation. The bar reserves space for a file row when actions compete with results, moves surplus actions to the menu, exposes the folder on hover, and shows the matching excerpt before file details in a scrollable preview.
+- The 15 quick-bar widget tests passed on Linux. The search-scale suite passed its 14 portable tests. Its two encrypted-index tests require Windows. Keyword recall@1 and recall@5 on the existing 39-query Linux fixture were both 28/39, below the suite targets. Large-index query latency and Windows idle power still need measurements on representative hardware.
+- Android feasibility remains open. A first milestone would share the Flutter result and preview widgets, use the system folder picker to let users select accessible files, and test incremental indexing under Android background execution limits.
+
+## 2026-12-06 — Smaller filename index and lighter quick bar
+
+- Filename searches use the filename column of the trigram index. Folder filters use stored paths. Stop generating trigram postings for the directory column while retaining the existing filename tokenizer, positions and write triggers. The indexer rebuilds the old trigram table in a single transaction. SQLite can reuse freed pages in existing databases. The smaller file size for newly built indexes does not imply immediate file shrinkage after an upgrade.
+- Keep the quick-bar file list virtualized and calculate the optional “Less sure” separator once per answer. Arrow-key navigation no longer creates a list of row numbers for the whole answer. The scroll position follows the selected result when a new answer arrives.
+- The portable search-scale tests and all quick-bar widget tests passed. Windows SQLCipher behavior and installer checks run in CI. Whole-PC cold-search latency still needs measuring on Windows.
+- A paired Linux test with 100,000 synthetic file rows and 16 queries returned identical ordered results. For fresh databases after a WAL checkpoint, the filename trigram table went from 45.3 MB to 8.0 MB and the entire database went from 100.4 MB to 63.1 MB. Across 20 warm repetitions, median search latency was 20.28 ms before and 20.15 ms after. The 95th percentile was 1,793 ms before and 1,764 ms after.
+
+## 2026-12-06 — Opt-in model cache cleanup
+
+Settings → Models & languages → Model storage now offers **Clean up unfinished model downloads**, off by default. The engine checks in the background when Windows is idle and runs a cleanup at most daily per engine session. It removes only known model and runtime download artifacts older than seven days. The download lock prevents cleanup from overlapping a model download. Installed weights, installed runtimes, runtime rollback copies, and unrelated files are preserved.
+
+## 2026-12-06 — Model download location and 1.3.0 release preparation
+
+- Model details expose the folder only after installation. The storage setting chooses a local destination for future downloads. The engine records a custom location after the pinned downloads verify, so changing the destination leaves installed search models and runtimes available where they were installed.
+- Refreshed the RPC schema and fixtures for the storage settings and prepared 1.3.0 notes. Release publication still requires the Windows build and the protected main-branch review and merge.

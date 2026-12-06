@@ -55,6 +55,7 @@ def test_only_this_repositorys_own_installer_counts():
     nosha = release()[0]
     nosha["assets"] = nosha["assets"][:1]
     assert update.read_release(nosha) is None                                  # no .sha256: never installed
+    assert update.read_release(release(digest=False)[0]) is None
     huge = release()[0]
     huge["assets"][0]["size"] = update.MAX_INSTALLER + 1
     assert update.read_release(huge) is None
@@ -90,6 +91,16 @@ def test_a_checksum_that_disagrees_is_never_installed(tmp_path):
     u.check()
     assert u.download(fetch=fake_fetch(body)) is False and u.state == "error"
     assert u.install() is False and started == []
+
+
+def test_cached_installer_is_checked_against_current_release_metadata(tmp_path):
+    rel, sha, body = release()
+    u, started = make(tmp_path, rel, sha)
+    u.check()
+    assert u.download(fetch=fake_fetch(body))
+    rel["assets"][0]["digest"] = "sha256:" + "0" * 64
+    assert u.check()["state"] == "error"
+    assert not u.install() and not started
 
 
 def test_a_changed_download_is_not_run(tmp_path):

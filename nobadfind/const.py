@@ -2,7 +2,7 @@
 import os
 
 APP_NAME = "NOBAD Find"
-APP_VER = "1.2.0"
+APP_VER = "1.3.0"
 # A count over the whole index (Store.stats, the phase counts) is reused at least this many times as long as it
 # took: <= 5% of a core on a big index (api.Api._stats / _counts, indexer.Indexer._refresh_stats)
 COUNT_SHARE = 20
@@ -186,6 +186,9 @@ DEFAULTS = {
     # predate it with meaning or photo search on count as done (Settings)
     "setup_offer": "pending",
     "update_check": True,           # look for a newer NOBAD Find once a day (GitHub, nobad-studio/find; update.py)
+    "model_download_parent": "",   # empty: store new downloads under the default data folder
+    "model_locations": {},         # internal catalog id -> chosen parent of its verified installation
+    "clean_model_cache": False,     # opt in to removing abandoned model download files while idle
     "models_stay_loaded": False,    # on: models stay in memory (instant searches, more memory); off: freed when idle
     "tray": True,                   # NOBAD Find's icon in the notification area (the engine's, works with the UI closed)
     "text_model": "minilm-l6-v2",   # meaning model (models.CATALOG, feature "text"); used once it is downloaded

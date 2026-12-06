@@ -51,7 +51,7 @@ class _BarWindowState extends State<BarWindow> {
   // every result the engine sends (no cut to the window's rows): the list scrolls
   late final FindController find = FindController(widget.engine, debounce: const Duration(milliseconds: 90));
   final scroll = SmoothScrollController(); // wheel notches glide
-  int _followed = -1;
+  (int, int)? _followed;
   final box = GhostTextController();
   late final SuggestController sug = SuggestController(widget.engine, channel: 'bar');
   final focus = FocusNode(debugLabel: 'bar box');
@@ -67,6 +67,7 @@ class _BarWindowState extends State<BarWindow> {
     super.initState();
     box.addListener(() {
       final changed = box.text != find.text;
+      if (changed) _activation++;
       find.setText(box.text);
       if (changed && !_quiet) sug.typed(box.text);
       box.ghost = sug.ghostFor(box.text);
@@ -102,7 +103,17 @@ class _BarWindowState extends State<BarWindow> {
   List<SearchAction> get actionItems =>
       find.askedFor.isNotEmpty && find.text.trim().isNotEmpty ? find.answer.actions.take(4).toList() : const [];
 
-  int get actionRows => actionItems.length;
+  // Reserve room for the selected file and its overflow footer. Extra actions live in the menu.
+  int get actionRows {
+    final reserved = find.results.isEmpty ? 0 : 2;
+    final room = BarSize.maxRows - chipRows - hintRows - suggestionRows - reserved;
+    return room.clamp(0, actionItems.length);
+  }
+
+  Future<void> _runBarAction(SearchAction action) async {
+    final activation = _activation;
+    if (await find.runAction(action) && mounted && activation == _activation) hide();
+  }
 
   /// 0.9.5, as in the window: what this search needs (a model to download or switch on, photos still being
   /// looked at) takes two rows; otherwise the answer's first note (part of the index not looked at yet...) one.
@@ -111,16 +122,25 @@ class _BarWindowState extends State<BarWindow> {
   String get note => _asked && need == null && find.answer.notes.isNotEmpty ? find.answer.notes.first : '';
   int get hintRows => need != null ? 2 : (note.isNotEmpty ? 1 : 0);
 
-  /// The result list's lines: a result's index, or -1 for the "Less sure" line before the first loose match.
-  List<int> get listItems {
-    final firstWeak = find.results.indexWhere((r) => r.weak);
-    return [
-      for (var i = 0; i < find.results.length; i++) ...[if (i == firstWeak && firstWeak > 0) -1, i],
-    ];
+  // The answer's rows are immutable. Cache the position of the optional separator
+  // instead of building an array of every row whenever the selection moves.
+  List<FileResult>? _layoutResults;
+  int _weakSeparator = -1;
+
+  int get weakSeparator {
+    final results = find.results;
+    if (!identical(_layoutResults, results)) {
+      _layoutResults = results;
+      final firstWeak = results.indexWhere((r) => r.weak);
+      _weakSeparator = firstWeak > 0 ? firstWeak : -1;
+    }
+    return _weakSeparator;
   }
 
+  int get resultRows => find.results.length + (weakSeparator < 0 ? 0 : 1);
+
   /// More lines than the window has room for: the list scrolls and the last line says how many there are.
-  bool get overflows => chipRows + hintRows + suggestionRows + actionRows + listItems.length > BarSize.maxRows;
+  bool get overflows => chipRows + hintRows + suggestionRows + actionRows + resultRows > BarSize.maxRows;
 
   /// Rows the window needs: chips, suggestions and results (and the count line), or one for "No match for …".
   int get rowsNeeded {
@@ -128,21 +148,22 @@ class _BarWindowState extends State<BarWindow> {
     final ns = suggestionRows;
     if (find.askedFor.isEmpty) return ns;
     if (find.results.isEmpty) return chipRows + hintRows + ns + (actionRows > 0 ? actionRows : 1);
-    final n = overflows ? BarSize.maxRows : chipRows + hintRows + ns + actionRows + listItems.length;
+    final n = overflows ? BarSize.maxRows : chipRows + hintRows + ns + actionRows + resultRows;
     return n < BarSize.previewRows ? BarSize.previewRows : n; // 0.9.5: room for the preview beside the list
   }
 
   /// ↑/↓ moved the selection: scroll the list so the selected row is in view (every row is BarSize.row tall).
   void _follow() {
-    if (find.selected == _followed) return;
-    _followed = find.selected;
+    final target = (find.serial, find.selected);
+    if (target == _followed) return;
+    _followed = target;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !scroll.hasClients) return;
-      final at = listItems.indexOf(find.selected);
-      if (at < 0) return;
+      if (!mounted || target != _followed || !scroll.hasClients || find.results.isEmpty) return;
+      final separator = weakSeparator;
+      final at = separator >= 0 && find.selected >= separator ? find.selected + 1 : find.selected;
       final row = BarSize.row.toDouble();
       final p = scroll.position;
-      final top = at * row - (at > 0 && listItems[at - 1] == -1 ? row : 0); // keep "Less sure" above its first row
+      final top = at * row - (separator >= 0 && at == separator + 1 ? row : 0); // keep "Less sure" above its first row
       if (top < p.pixels) {
         p.jumpTo(top.clamp(0, p.maxScrollExtent));
       } else if ((at + 1) * row > p.pixels + p.viewportDimension) {
@@ -173,26 +194,25 @@ class _BarWindowState extends State<BarWindow> {
     find.move(-1);
   }
 
-  void _enter() {
+  int _activation = 0;
+  int? _pendingEnter;
+
+  Future<void> _enter() async {
     final x = sug.current;
     if (x == null) {
       sug.close();
-      unawaited(
-        find.settle().then((_) {
-          // 0.9.5: act on the answer to what is typed now
-          if (!mounted) return;
-          final act = find.launchAction; // "open bluetooth" in the bar: open it, the bar hides
-          if (act != null) {
-            unawaited(
-              find.runAction(act).then((ok) {
-                if (ok) hide();
-              }),
-            );
-            return;
-          }
-          unawaited(_act());
-        }),
-      );
+      final activation = _activation;
+      if (!_visible || _pendingEnter == activation) return;
+      _pendingEnter = activation;
+      try {
+        await find.settle();
+        if (!mounted || !_visible || activation != _activation || find.askedFor != box.text) return;
+        final action = find.launchAction;
+        final ok = action == null ? await find.openSelected() : await find.runAction(action);
+        if (ok && mounted && activation == _activation) hide();
+      } finally {
+        if (_pendingEnter == activation) _pendingEnter = null;
+      }
       return;
     }
     _quiet = true;
@@ -206,6 +226,7 @@ class _BarWindowState extends State<BarWindow> {
   }
 
   void _escape() {
+    _activation++;
     if (sug.close()) return;
     hide();
   }
@@ -321,6 +342,7 @@ class _BarWindowState extends State<BarWindow> {
   List<Widget> _appMenu() {
     final paused = widget.engine.lastStatus?.isPaused ?? false;
     return [
+      for (final action in actionItems.skip(actionRows)) _item(action.title, () => _runBarAction(action)),
       _item('Open NOBAD Find', () {
         unawaited(widget.engine.toMain(box.text).catchError((Object _) {}));
         hide();
@@ -343,6 +365,7 @@ class _BarWindowState extends State<BarWindow> {
   }
 
   void show() {
+    _activation++;
     _hiding?.cancel();
     _visible = true;
     _settling = true;
@@ -365,6 +388,7 @@ class _BarWindowState extends State<BarWindow> {
   }
 
   void hide() {
+    _activation++;
     _visible = false;
     unawaited(widget.engine.uiHidden('bar').catchError((Object _) {}));
     if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return _gone();
@@ -479,7 +503,7 @@ class _BarWindowState extends State<BarWindow> {
                       if (rowsNeeded == 0) return const SizedBox.shrink();
                       final ns = suggestionRows;
                       final best = find.answer.hasGuess ? find.answer.best : null;
-                      final items = listItems;
+                      final separator = weakSeparator;
                       final row = BarSize.row.toDouble();
                       final sel = find.results.isEmpty ? null : find.current;
                       return Container(
@@ -533,15 +557,8 @@ class _BarWindowState extends State<BarWindow> {
                                       onHover: () => sug.hover(i),
                                       onForget: sug.items[i].isHistory ? () => sug.forget(sug.items[i]) : null,
                                     ),
-                                  for (final a in actionItems)
-                                    _ActionLine(
-                                      a,
-                                      onTap: () => unawaited(
-                                        find.runAction(a).then((ok) {
-                                          if (ok) widget.window.hide();
-                                        }),
-                                      ),
-                                    ),
+                                  for (final a in actionItems.take(actionRows))
+                                    _ActionLine(a, onTap: () => unawaited(_runBarAction(a))),
                                   if (find.askedFor.isNotEmpty && find.results.isEmpty && actionItems.isEmpty)
                                     _NoMatch(
                                       find.notice.isNotEmpty ? find.notice : find.askedFor.trim(),
@@ -553,10 +570,10 @@ class _BarWindowState extends State<BarWindow> {
                                         controller: scroll,
                                         padding: EdgeInsets.zero,
                                         itemExtent: row,
-                                        itemCount: items.length,
+                                        itemCount: resultRows,
                                         itemBuilder: (context, at) {
-                                          final i = items[at];
-                                          if (i < 0) return const _LessSure();
+                                          if (at == separator) return const _LessSure();
+                                          final i = separator >= 0 && at > separator ? at - 1 : at;
                                           final rowWidget = _Row(
                                             result: find.results[i],
                                             guess: i == 0 && best != null ? best.reason : null,
@@ -839,7 +856,13 @@ class _RowState extends State<_Row> {
                         ),
                         const SizedBox(width: 8),
                       ],
-                      Expanded(flex: 4, child: TailText(widget.result.dir, style: NbType.data(11, c.dim))),
+                      Expanded(
+                        flex: 4,
+                        child: Tooltip(
+                          message: widget.result.dir,
+                          child: TailText(widget.result.dir, style: NbType.data(11, c.dim)),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1008,14 +1031,14 @@ class BarPreview extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, box) => ClipRect(
             child: SingleChildScrollView(
-              physics: const NeverScrollableScrollPhysics(), // clipped, never overflowing, when the bar is short
+              primary: false,
               child: AnimatedSwitcher(
                 duration: NbMotion.of(context, NbMotion.fast),
                 child: Column(
                   key: ValueKey(r.id),
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (r.hasThumb && box.maxHeight >= 230) ...[
+                    if (r.hasThumb && r.snippet.isEmpty && box.maxHeight >= 230) ...[
                       Center(
                         child: ResultThumb(engine: engine, result: r, size: 132),
                       ),
@@ -1028,13 +1051,6 @@ class BarPreview extends StatelessWidget {
                       style: NbType.text(13, c.text, weight: FontWeight.w600),
                     ),
                     const SizedBox(height: 4),
-                    Text(facts, maxLines: 1, overflow: TextOverflow.ellipsis, style: NbType.data(10.5, c.orange)),
-                    const SizedBox(height: 4),
-                    TailText(r.dir, style: NbType.data(10.5, c.dim)),
-                    if (r.why.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Wrap(spacing: 4, runSpacing: 4, children: [for (final w in r.why.take(3)) WhyChip(w)]),
-                    ],
                     if (r.snippet.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Text.rich(
@@ -1042,6 +1058,13 @@ class BarPreview extends StatelessWidget {
                         maxLines: 6,
                         overflow: TextOverflow.ellipsis,
                       ),
+                    ],
+                    Text(facts, maxLines: 1, overflow: TextOverflow.ellipsis, style: NbType.data(10.5, c.orange)),
+                    const SizedBox(height: 4),
+                    TailText(r.dir, style: NbType.data(10.5, c.dim)),
+                    if (r.why.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 4, runSpacing: 4, children: [for (final w in r.why.take(3)) WhyChip(w)]),
                     ],
                   ],
                 ),

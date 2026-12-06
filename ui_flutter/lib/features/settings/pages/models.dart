@@ -178,7 +178,50 @@ class _Catalogue extends StatelessWidget {
           groups: [...byOutcome(info.byFeature('talk')), ('Runtime', info.byFeature('runtime'))],
           m: m,
         ),
+        const SettingsGroup(
+          'Model storage',
+          icon: NbGlyph.drive,
+          rows: [
+            _ModelDownloadFolder(),
+            SwitchSetting(
+              'clean_model_cache',
+              'Clean up unfinished model downloads',
+              'When the PC is idle, clear temporary download files older than a week. Installed models stay available.',
+            ),
+          ],
+        ),
       ],
+    );
+  }
+}
+
+class _ModelDownloadFolder extends StatelessWidget {
+  const _ModelDownloadFolder();
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = AppScope.of(context).settings;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final parent = controller.settings.text('model_download_parent');
+        return SettingRow(
+          label: 'Download location for new models',
+          help: 'Find creates a NOBAD Find Models folder in the location you choose. '
+              'Existing models stay where they are.',
+          below: parent.isEmpty ? null : Text(parent),
+          control: Wrap(
+            spacing: 8,
+            children: [
+              if (parent.isNotEmpty)
+                NbButton('Use default', small: true, kind: NbButtonKind.ghost,
+                  onPressed: () => unawaited(controller.set('model_download_parent', ''))),
+              NbButton('Choose folder', small: true,
+                onPressed: () => unawaited(controller.pickModelDownloadFolder())),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -630,7 +673,7 @@ class _Details extends StatelessWidget {
             ),
           if (x.builtin)
             line('Where it is', val('Part of Windows: nothing is downloaded.'))
-          else if (x.dir.isNotEmpty)
+          else if (x.onDisk && x.dir.isNotEmpty)
             line(
               'Download folder',
               Wrap(

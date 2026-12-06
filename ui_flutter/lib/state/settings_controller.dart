@@ -197,6 +197,17 @@ class SettingsController extends ChangeNotifier {
     await addFolder(key, r.path);
   }
 
+  Future<void> pickModelDownloadFolder() async {
+    FolderPick result;
+    try {
+      result = await engine.pickFolder();
+    } on Object catch (e) {
+      return _say(errorText(e, other: "Couldn't open the folder picker."));
+    }
+    if (result.busy) return _say('The folder window is already open.');
+    if (result.path.isNotEmpty) await set('model_download_parent', result.path);
+  }
+
   Future<void> removeFolder(String key, int index) async {
     final list = [..._settings.list(key)];
     if (index < 0 || index >= list.length) return;

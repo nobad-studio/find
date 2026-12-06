@@ -6,6 +6,7 @@ Snippets mark matches with \\x02 ... \\x03; the UI escapes the text first and on
 import datetime as dt
 import os
 import time
+from dataclasses import replace
 
 from .const import (BROWSER_SECRET_FILES, NAMES_ONLY_PATHS, SECRET_EXT, SECRET_FILES, SECRET_FILES_IN, SECRET_NAMES,
                     SECRET_PATHS)
@@ -192,8 +193,13 @@ def _name_hits(store, q, limit):
         >= FTS_PROBE for t, m in probes)
     if common:
         # walk files shortest name first and stop at `limit` (each name tested; the filters too)
-        likes = [_like(t) for t in long_terms + short]
-        cond = " AND ".join("f.name LIKE ? ESCAPE '\\'" for _ in likes)
+        likes = [_like(t) for t in long_terms + ([] if use_words else short)]
+        predicates = ["f.name LIKE ? ESCAPE '\\'" for _ in likes]
+        if use_words:
+            # Test the indexed word prefix at this row, preserving boundaries and diacritics.
+            predicates.append("EXISTS (SELECT 1 FROM names_w WHERE rowid=f.id AND names_w MATCH ?)")
+            likes.append(pargs[-1])
+        cond = " AND ".join(predicates)
         rows = store.q(f"SELECT f.id FROM files f INDEXED BY files_namelen WHERE {cond}{where} "
                        "ORDER BY length(f.name), f.mtime DESC LIMIT ?", (*likes, *args, min(limit, WALK_LIMIT)))
         return [r[0] for r in rows]
@@ -207,22 +213,16 @@ W_EXACT = 3.0            # an exact name outranks any one list's best (3/61 agai
 
 
 def _exact_name_hits(store, text, q=None):
-    """Files whose whole name (or name without the extension) is what was typed, separators aside. The filters
-    still apply (the filter bar's kind, a folder), except a time read from the words themselves."""
-    import copy
+    """Files within the given scope whose whole name or stem matches, separators aside."""
     from .understand import _norm_name, _stem
     key = _norm_name(text)
     toks = [t for t in key.split(" ") if len(t) >= 3]
     if len(key) < 3 or len(key) > 120 or not toks:
         return []
-    where, args = "", []
-    if q is not None:
-        q2 = copy.copy(q)
-        q2.t0 = q2.t1 = None
-        where, args = _filters(q2)
+    where, args = _filters(q) if q is not None else ("", [])
     m = " ".join("name:" + fts_quote(t) for t in toks)
-    rows = store.q("SELECT f.id, f.name FROM files f WHERE f.id IN (SELECT rowid FROM names WHERE names MATCH ? "
-                   f"LIMIT 2000){where}", (m, *args))
+    rows = store.q("SELECT f.id, f.name FROM names JOIN files f ON f.id = names.rowid "
+                   f"WHERE names MATCH ?{where} LIMIT 2000", (m, *args))
     return [fid for fid, name in rows if _norm_name(name) == key or _norm_name(_stem(name)) == key][:5]
 
 
@@ -260,7 +260,7 @@ def looks_like_token(text):
     return len(t) >= 10 and any(ch in "-_.:/=+" for ch in t) and (letters or digits)
 
 
-def _token_hits(store, token, q, limit, clock=None):
+def _token_hits(store, token, q, limit, clock=None, cancelled=None):
     """(file ids, snippets, complete): chunks whose text contains token exactly (case-sensitive first, then not),
     your folders first. complete is False when the budget ran out before the whole index was looked at."""
     import time as _t
@@ -271,10 +271,8 @@ def _token_hits(store, token, q, limit, clock=None):
     db = getattr(store, "db", None)
     stopped = {"cut": False}
 
-    cancel = getattr(store, "_cancel", None)        # a newer search on the same channel (search() sets it)
-
     def guard():
-        if cancel is not None and cancel():
+        if cancelled is not None and cancelled():
             return 1
         if clock() > deadline:
             stopped["cut"] = True
@@ -312,11 +310,11 @@ def _token_hits(store, token, q, limit, clock=None):
                     break
     finally:
         if db is not None:                           # back to search()'s own handler (newer search -> stop)
-            if cancel is not None:
-                db.set_progress_handler(lambda: 1 if cancel() else 0, 5000)
+            if cancelled is not None:
+                db.set_progress_handler(lambda: 1 if cancelled() else 0, 5000)
             else:
                 db.set_progress_handler(None, 0)
-    if cancel is not None and cancel():
+    if cancelled is not None and cancelled():
         raise Cancelled()
     return out, snips, not stopped["cut"]
 
@@ -332,20 +330,22 @@ def _text_hits(store, q, limit):
         groups = ["(" + " OR ".join(fts_quote(a) for a in alt) + ")" for alt in alts]
         match = (" OR " if "fts_or" in VARIANTS else " AND ").join(groups)
     where, args = _filters(q)
-    # bm25() can't sit inside GROUP BY, so rank chunks first and keep each file's best chunk here
+    # SQLite returns bare columns from the row providing the single MIN aggregate.
+    # Keep the best chunk per file, then generate snippets only for the winning files.
     rows = store.q(
-        "SELECT c.file_id, t.score, t.snip, c.ord FROM (SELECT rowid, bm25(text) AS score, "
-        "snippet(text, 0, char(2), char(3), '…', 14) AS snip FROM text WHERE text MATCH ? ORDER BY score LIMIT ?) t "
-        f"JOIN chunks c ON c.id = t.rowid JOIN files f ON f.id = c.file_id WHERE 1=1{where} ORDER BY t.score",
-        (match, limit * 5, *args))
+        "WITH hits AS (SELECT c.file_id, min(text.rank) AS score, c.id, c.ord "
+        "FROM text JOIN chunks c ON c.id = text.rowid JOIN files f ON f.id = c.file_id "
+        f"WHERE text MATCH ?{where} GROUP BY c.file_id ORDER BY score, c.file_id LIMIT ?) "
+        "SELECT hits.file_id, hits.score, snippet(text, 0, char(2), char(3), '…', 14), hits.ord "
+        "FROM hits CROSS JOIN text WHERE text.rowid = hits.id AND text MATCH ? ORDER BY hits.score, hits.file_id",
+        (match, *args, limit, match))
     order, snips, kept = [], {}, set()
     for fid, _score, snip, ord_ in rows:
-        if fid not in snips:
-            snips[fid] = snip
-            order.append(fid)
-            if ord_ == KEPT_ORD:
-                kept.add(fid)
-    return order[:limit], snips, kept
+        snips[fid] = snip
+        order.append(fid)
+        if ord_ == KEPT_ORD:
+            kept.add(fid)
+    return order, snips, kept
 
 
 def _meaning_hits(store, q, embedder, vindex, limit):
@@ -685,13 +685,11 @@ def search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=N
     t_start = time.perf_counter()
     args = dict(embedder=embedder, vindex=vindex, limit=limit, now=now, drives=drives, here=here, filters=filters,
                 is_dir=is_dir, roots=roots, photo_text=photo_text, pindex=pindex, romanized=romanized,
-                photo_next=photo_next, browser=browser)
+                photo_next=photo_next, browser=browser, cancelled=cancelled, token_memo={})
     db = None
     if cancelled is not None:
         db = store.db                                   # this thread's connection: SQLite stops when told to
         db.set_progress_handler(lambda: 1 if cancelled() else 0, 5000)
-    store._cancel = cancelled
-    store._token_memo = {}
     try:
         if cancelled is not None and cancelled():
             raise Cancelled()
@@ -717,8 +715,6 @@ def search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=N
     finally:
         if db is not None:
             db.set_progress_handler(None, 0)
-        store._cancel = None
-        store._token_memo = None
     r.pop("_time_from_text", None)
     r.pop("_soft", None)
     got = r.pop("_asks", None)
@@ -730,16 +726,20 @@ def search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=N
 
 def _search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=None, here="", filters=None,
             is_dir=None, roots=(), photo_text=None, pindex=None, times=True, romanized=False, soft=True,
-            photo_next=None, browser=False):
+            photo_next=None, browser=False, cancelled=None, token_memo=None):
     t_start = time.perf_counter()
     allowed = bsearch.allowed_kinds(browser)
     drives = drives or []
     now = now or time.time()
     is_dir = is_dir or folder_checker(store, drives, roots)
+    token = text.strip() if looks_like_token(text) else ""
+    # In a single identifier such as INV-2025-00417, the year belongs to the ID.
+    identifier = token and any(ch.isalpha() for ch in token) and any(ch.isdigit() for ch in token)
+    infer_time = times and not identifier
     # "in projects": folders of the index by name, near the top of your folders, the roots or a drive
     finder = folder_finder(store, place_bases(roots, drives))
     q = parse(text, now=dt.datetime.fromtimestamp(now), labels=[d.get("label") or "" for d in drives], is_dir=is_dir,
-              times=times, romanized=romanized, find_folder=finder, soft_kinds=soft, browser_words=bool(allowed))
+              times=infer_time, romanized=romanized, find_folder=finder, soft_kinds=soft, browser_words=bool(allowed))
     _keep_named(store, q)
     time_from_text = q.when if q.t0 is not None else ""
     q.drives = drives
@@ -769,19 +769,20 @@ def _search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=
     names = _name_hits(store, q, 300) if files else []
     lists.append((w_name, names))
     texts, snippets, kept = _text_hits(store, q, 300) if files else ([], {}, set())
-    token = q.raw.strip() if files and looks_like_token(q.raw) else ""
     exact = []
-    if token:
-        memo = getattr(store, "_token_memo", None)      # one scan per search, even when search() asks again
-        if memo is not None and token in memo:
-            exact, tsnips, complete = memo[token]
+    if files and token:
+        where, params = _filters(q)
+        key = (token, where, tuple(params))  # a fallback may change which files are eligible
+        if token_memo is not None and key in token_memo:
+            exact, tsnips, complete = token_memo[key]
         else:
-            exact, tsnips, complete = _token_hits(store, token, q, 100)
-            if memo is not None:
-                memo[token] = (exact, tsnips, complete)
+            exact, tsnips, complete = _token_hits(store, token, q, 100, cancelled=cancelled)
+            if token_memo is not None:
+                token_memo[key] = (exact, tsnips, complete)
         for fid, sn in tsnips.items():
             snippets.setdefault(fid, sn)
-        texts = exact + [f for f in texts if f not in set(exact)]
+        token_ids = set(exact)
+        texts = exact + [f for f in texts if f not in token_ids]
         if not complete:
             q.notes.append(f"Looked for “{token}” inside files for {TOKEN_BUDGET_S:g} s; part of the index wasn't "
                            "looked at yet. Add a folder to narrow it.")
@@ -810,7 +811,13 @@ def _search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=
         lists = [(1.0, photos)]
     # a file named exactly what was typed wins, even when part of it read as a filter ("invoices 2023" is a name,
     # not invoices from 2023)
-    exact = _exact_name_hits(store, text, q) if files and (q.has_filters() or q.dropped) else []
+    exact = []
+    if files and (q.has_filters() or q.dropped):
+        exact_query = q
+        if time_from_text:
+            exact_query = replace(q, t0=None, t1=None)
+            apply_filters(exact_query, filters, now)  # keep an explicit Modified filter
+        exact = _exact_name_hits(store, text, exact_query)
     if exact:
         lists.append((W_EXACT, exact))
         names = exact + [n for n in names if n not in exact]
