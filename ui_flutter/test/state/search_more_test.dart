@@ -90,6 +90,23 @@ void main() {
     f.dispose();
   });
 
+  test('an old reply is ignored during the next input debounce', () async {
+    final engine = FakeEngine();
+    final controller = FindController(engine, channel: 'bar', debounce: const Duration(seconds: 1));
+    controller.setText('tax');
+    final previous = controller.run();
+    controller.setText('report');
+    await previous;
+    expect(controller.hasAnswer, isFalse);
+    expect(controller.results, isEmpty);
+
+    await controller.settle();
+    expect(controller.askedFor, 'report');
+    expect(controller.answerCurrent, isTrue);
+    expect(engine.channels, ['bar', 'bar']);
+    controller.dispose();
+  });
+
   test('a cancelled answer is ignored: what is on screen stays, no message', () async {
     final engine = _Cancelling();
     final f = FindController(engine, debounce: Duration.zero);

@@ -116,6 +116,8 @@ class Launcher:
             self._started_at.pop(window, None)
             sent = self._show_event(what, text, filters)
             if sent != 0:                       # a count from rpc.Events; None from fakes
+                if window == "main":
+                    self._pending_search = None
                 return sent
             # every UI with that window failed to take the event (its pipe broke as it was ending): start one
             log(f"no NOBAD Find window took the show event ({what}): starting the UI", "warn")

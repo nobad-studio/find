@@ -62,8 +62,9 @@ they're about, and tells you why each result matched.
   Closing the window (or Esc) stops indexing and every worker; one small idle process stays so the hotkey works.
   **Settings → Performance → Keep indexing in the background** keeps indexing after closing; **Settings → About →
   Quit** stops it completely.
-- **Quick find bar** on **Ctrl+Alt+Space**: a small floating search bar with up to 8 results. Enter opens,
-  Ctrl+Enter shows in its folder, Alt+Enter moves the search into the full window, Esc hides it.
+- **Quick find bar** on **Ctrl+Shift+Space** by default. The floating bar scrolls through the results and previews the selected file.
+  **Alt+F** opens the same filters as the main window. Enter opens a result, Ctrl+Enter shows it in its folder,
+  and Alt+Enter sends the query and filters to the full window. Esc dismisses the bar after closing suggestions or filters.
 - **Three looks (1.2):** Classic, Minimal ice and Nocturne (Settings → General → Theme style), all see-through over
   Windows 11's Acrylic glass when Windows' Transparency effects are on.
 
