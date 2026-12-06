@@ -85,7 +85,7 @@ abstract class EngineApi {
   Future<String> hereFolder();
 
   /// The bar's Alt+Enter: the engine brings the main window up with [text] in its box.
-  Future<void> toMain(String text, {SearchFilters filters = SearchFilters.none});
+  Future<void> toMain(String text, {SearchFilters? filters});
 
   // ---- 0.8.5 smart search: autocomplete and the user's own search history (an older engine: no suggestions) ----
   /// Suggestions for what's typed so far: past questions, names, phrases search understands; [channel] "bar"
