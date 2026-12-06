@@ -5,11 +5,13 @@ The UI never hands the engine a path to open: it sends a result id, and the path
 import ctypes
 import json
 import os
+import stat
 import subprocess
 import sys
 import threading
 import time
 from collections import deque
+from pathlib import Path
 
 from . import capability, embed, jobs, models, ocr, performance, photo, procs, scope, thumbs, wsearch, winapi
 from . import firstrun, modelsuggest
@@ -58,8 +60,8 @@ class Api:
         self._indexer = indexer
         self._vindex = vindex
         self.here = ""                    # the Explorer folder the hotkey was pressed in (engine.here_finder)
-        self._model = {"state": "ready" if embed.model_ready() else "missing", "got": 0, "size": 0, "error": ""}
-        self._photo_model = {"state": "ready" if photo.model_ready() else "missing", "got": 0, "size": 0, "error": ""}
+        self._model = {"state": "ready" if models.ready(models.DEFAULT_TEXT) else "missing", "got": 0, "size": 0, "error": ""}
+        self._photo_model = {"state": "ready" if models.ready(models.DEFAULT_PHOTO) else "missing", "got": 0, "size": 0, "error": ""}
         self._mdl = {}
         self._mdl_lock = threading.Lock()
         self._model_cache_due = 0
@@ -921,7 +923,11 @@ class Api:
         if not isinstance(changes, dict):
             return {"changed": []}
         changes = {k: v for k, v in changes.items()
-                   if k not in ("wsearch_prev", "turbo", "settings_rev")}   # turbo: turbo_set (UAC); rev: engine only
+                   if k not in ("wsearch_prev", "turbo", "settings_rev", "model_locations")}   # turbo: turbo_set (UAC); rev: engine only
+        if "model_download_parent" in changes and changes["model_download_parent"] != "":
+            parent = models.storage_parent(changes["model_download_parent"])
+            if not parent or not self._local_model_folder(parent):
+                del changes["model_download_parent"]
         from .const import APP_FILES_CONSENT, BROWSER_CONSENT
         if changes.get("secret_app_files") is True and consent != APP_FILES_CONSENT:
             del changes["secret_app_files"]          # on only with the confirm dialog's word (fix round 1, M7)
@@ -1250,14 +1256,26 @@ class Api:
     def download_model(self):
         if not self._settings.get("allow_model_download"):
             return {"ok": False, "error": "Allow the download in Settings first."}
+        mid = models.DEFAULT_TEXT
         with self._mdl_lock:
-            if self._model["state"] == "downloading":
+            catalogue = getattr(self, "_mdl", {}).get(mid, {})
+            if self._model["state"] == "downloading" or catalogue.get("state") == "downloading":
                 return {"ok": True}
             self._model.update(state="downloading", got=0, error="")
 
+        root, parent = self._download_destination(mid)
+
         def run():
             try:
-                embed.download_model(progress=lambda n, got, size: self._model.update(got=got, size=size))
+                if parent:
+                    folder = models.install_dir(mid, root)
+                    self._prepare_model_download(mid, root)
+                    embed.download_model(folder, progress=lambda n, got, size: self._model.update(got=got, size=size))
+                    self._remember_model_download(mid, parent)
+                else:
+                    embed.download_model(progress=lambda n, got, size: self._model.update(got=got, size=size))
+                    if models.storage_settings is not None:
+                        self._remember_model_download(mid, None)
                 self._model["state"] = "ready"
                 self._settings.update({"semantic": True})
                 self._indexer._load_embedder()
@@ -1272,8 +1290,10 @@ class Api:
         """The photo model (about 211 MB): same pinned, hash-checked download as the text model."""
         if not self._settings.get("allow_photo_model_download"):
             return {"ok": False, "error": "Allow the photo model download in Settings first."}
+        mid = models.DEFAULT_PHOTO
         with self._mdl_lock:
-            if self._photo_model["state"] == "downloading":
+            catalogue = getattr(self, "_mdl", {}).get(mid, {})
+            if self._photo_model["state"] == "downloading" or catalogue.get("state") == "downloading":
                 return {"ok": True}
             self._photo_model.update(state="downloading", got=0, error="")
         done = {}
@@ -1283,9 +1303,20 @@ class Api:
             self._photo_model.update(got=sum(g for g, _s in done.values()),
                                      size=sum(f[1] for f in photo.PHOTO_FILES.values()))
 
+        mid = models.DEFAULT_PHOTO
+        root, parent = self._download_destination(mid)
+
         def run():
             try:
-                photo.download_model(progress=progress)
+                if parent:
+                    folder = models.install_dir(mid, root)
+                    self._prepare_model_download(mid, root)
+                    photo.download_model(folder, progress=progress)
+                    self._remember_model_download(mid, parent)
+                else:
+                    photo.download_model(progress=progress)
+                    if models.storage_settings is not None:
+                        self._remember_model_download(mid, None)
                 self._photo_model["state"] = "ready"
                 self._settings.update({"photo_meaning": True})
                 self._indexer._load_photo()
@@ -1304,6 +1335,74 @@ class Api:
     def _mdir(self):
         return self._models_dir or models.DATA_DIR
 
+    @staticmethod
+    def _local_model_folder(path):
+        drive, _ = os.path.splitdrive(path)
+        if winapi.WIN and winapi.drive_type(drive + "\\") not in ("fixed", "removable"):
+            return False
+        try:
+            for folder in (path, *Path(path).parents):
+                info = os.lstat(folder)
+                if not stat.S_ISDIR(info.st_mode) or (
+                    getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                ):
+                    return False
+        except OSError:
+            return False
+        return True
+
+    def _download_destination(self, mid):
+        current = self._mdir()
+        if models.ready(mid, current):
+            parent = (self._settings.get("model_locations") or {}).get(mid)
+        else:
+            parent = models.storage_parent(self._settings.get("model_download_parent"))
+        root = os.path.join(parent, models.MODEL_STORAGE_FOLDER) if parent else current
+        return root, parent
+
+    def _prepare_model_download(self, mid, root):
+        """Use only local directories under the model store, without following redirected paths."""
+        m = models.get(mid)
+        dest = Path(models.install_dir(mid, root))
+        folder = dest.parent if m["feature"] == "runtime" else dest
+        missing = []
+        path = folder
+        while not os.path.lexists(path):
+            missing.append(path)
+            if path == path.parent:
+                raise OSError("The model download drive is unavailable.")
+            path = path.parent
+        if not self._local_model_folder(str(path)):
+            raise OSError("Choose a local model download folder.")
+        for path in reversed(missing):
+            path.mkdir(exist_ok=True)
+        if not self._local_model_folder(str(folder)):
+            raise OSError("The model download folder is unavailable.")
+        if m["feature"] == "runtime":
+            archive = folder / m["files"]["zip"][0]
+            paths = (archive, archive.with_name(archive.name + ".dl.part"))
+            for path in (dest, dest.with_name(dest.name + ".part"), dest.with_name(dest.name + ".old")):
+                if os.path.lexists(path) and not self._local_model_folder(str(path)):
+                    raise OSError("The model download folder contains a redirected path.")
+        else:
+            paths = (folder / (name + suffix) for name in m["files"] for suffix in ("", ".part", ".dl.part"))
+        for path in paths:
+            if os.path.lexists(path):
+                info = path.lstat()
+                if not stat.S_ISREG(info.st_mode) or (
+                    getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                ):
+                    raise OSError("The model download folder contains a redirected file.")
+
+    def _remember_model_download(self, mid, parent):
+        with self._mdl_lock:
+            locations = dict(self._settings.get("model_locations") or {})
+            if parent:
+                locations[mid] = parent
+            else:
+                locations.pop(mid, None)
+            self._settings.update({"model_locations": locations})
+
     def maintain_model_cache(self):
         """Run infrequently while idle. A download registers under this lock before touching its files."""
         if not self._settings.get("clean_model_cache") or self._clock() < self._model_cache_due:
@@ -1314,7 +1413,12 @@ class Api:
             if any(s["state"] == "downloading" for s in (self._model, self._photo_model, *self._mdl.values())):
                 return
             self._model_cache_due = self._clock() + MODEL_CACHE_INTERVAL
-            removed = models.clean_download_cache(self._mdir(), self._wall() - MODEL_CACHE_AGE)
+            roots = {self._mdir()}
+            parents = set((self._settings.get("model_locations") or {}).values())
+            parents.add(self._settings.get("model_download_parent"))
+            roots.update(os.path.join(p, models.MODEL_STORAGE_FOLDER) for p in parents if p)
+            removed = sum(models.clean_download_cache(root, self._wall() - MODEL_CACHE_AGE)
+                          for root in roots if self._local_model_folder(root))
         if removed:
             log(f"model cache cleanup removed {removed} abandoned download files")
 
@@ -1397,14 +1501,16 @@ class Api:
                    "chosen": m["feature"] in ("text", "photo", "ocr")
                    and models.selected(self._settings, m["feature"]) == m["id"],
                    "vectors_change": models.vectors_change(self._settings, m["feature"], m["id"])}
+            state = self._model_state(m)
             out.append({**talk, **fit, "id": m["id"], "feature": m["feature"], "name": m["name"], "tier": m["tier"],
                         "licence": m["licence"], "source": m["source"], "size_mb": models.size_mb(m),
                         "ram_mb": int(m.get("ram_mb") or 0), "speed_note": m.get("speed_note") or "",
                         "languages": list(m.get("languages") or []), "improves": m.get("improves") or "",
-                        "builtin": bool(m["builtin"]), "state": self._model_state(m), "capable": ok,
+                        "builtin": bool(m["builtin"]), "state": state, "capable": ok,
                         "capable_reason": why, "recommended": choice.get(m["feature"]) == m["id"],
                         "quality": dict(m["quality"]) if m.get("quality") else None,
-                        "dir": "" if m["builtin"] else models.model_dir(m["id"], self._mdir())})
+                        "dir": models.model_dir(m["id"], self._mdir())
+                        if not m["builtin"] and state in ("ready", "active") else ""})
         return {"pc": pc, "tier_recommended": rec, "tier_current": models.tier_current(self._settings, focus),
                 "language_focus": focus, "models": out}
 
@@ -1476,7 +1582,8 @@ class Api:
         if consent != "DOWNLOAD":
             return {"ok": False, "error": "A model is only downloaded when you say Download."}
         with self._mdl_lock:
-            if self._mdl.get(mid, {}).get("state") == "downloading":
+            legacy = {models.DEFAULT_TEXT: self._model, models.DEFAULT_PHOTO: self._photo_model}.get(mid, {})
+            if self._mdl.get(mid, {}).get("state") == "downloading" or legacy.get("state") == "downloading":
                 return {"ok": True, "error": ""}            # already on its way: one download per model
             self._mdl[mid] = {"state": "downloading", "got": 0, "size": 0, "error": ""}
         if m["feature"] in ("text", "photo"):       # talk models and llama.cpp runtimes: no stored consent (each
@@ -1484,7 +1591,8 @@ class Api:
                                    "allow_photo_model_download": True})
         st = self._mdl[mid] = {"state": "downloading", "got": 0, "size": sum(f[1] for f in m["files"].values()),
                                "error": ""}
-        d = models.model_dir(mid, self._mdir())
+        root, parent = self._download_destination(mid)
+        d = models.install_dir(mid, root)
         t0 = time.monotonic()
 
         def measure():
@@ -1496,6 +1604,8 @@ class Api:
         def run():
             done = {}
             try:
+                if parent:
+                    self._prepare_model_download(mid, root)
                 if m["feature"] == "runtime":                   # the pinned zip, then only its pinned DLLs
                     def zprogress(_n, got, _size):
                         st["got"] = got
@@ -1503,7 +1613,7 @@ class Api:
                     # the folder is swapped by rename: the talk worker must not hold its DLLs (it refuses new
                     # questions while this runtime downloads, _vision_not_now)
                     self.vision_stop("Stopped: the picture runtime is being updated.")
-                    vlm_runtime.install(mid, self._mdir(), zprogress)
+                    vlm_runtime.install(mid, root, zprogress)
                 else:
                     os.makedirs(d, exist_ok=True)
                     for name, (path, size, sha) in m["files"].items():
@@ -1515,6 +1625,7 @@ class Api:
                                               part=".dl.part")      # not the 0.7.0 download's file names
                         done[name] = size
                         st["got"] = sum(done.values())
+                self._remember_model_download(mid, parent)
                 measure()
                 st["state"] = "ready"
                 log(f"model {mid} downloaded and verified")
@@ -1643,10 +1754,13 @@ class Api:
         settings = dict(m["talk"])
         settings["need_mb"] = models.talk_need_mb(m, rid) or None
         mdir = models.model_dir(m["id"], d)
+        runtime = models.model_dir(rid, d)
         job = {"job": talk.next_id(), "op": op, "paths": paths, "question": question or "",
                "model": {"id": m["id"], "model": os.path.join(mdir, "model.gguf"),
-                         "mmproj": os.path.join(mdir, "mmproj.gguf"), "runtime": models.model_dir(rid, d)},
+                         "mmproj": os.path.join(mdir, "mmproj.gguf"), "runtime": runtime},
                "settings": settings, "gpu_layers": 99 if vulkan else 0, "files": list(ids)}
+        if runtime != models.install_dir(rid, d):
+            job["model"]["runtime_pin"] = rid
         return (job, m["name"]), None
 
     _talk_gpu_why = ""                  # why talk runs on the processor though Vulkan was chosen (last load)
@@ -1826,16 +1940,11 @@ class Api:
         return {"ok": True}
 
     def model_folder(self, mid):
-        """Open the folder a model is (or will be) downloaded to in File Explorer: a catalog id only, never a path
-        from the UI. The models folder itself when that model's folder isn't there yet."""
+        """Open the installed folder for a catalogue id."""
         m = models.get(mid) if isinstance(mid, str) else None
-        if m is None or m["builtin"]:
-            return {"ok": False, "error": "That model is part of Windows: it has no folder of its own."}
-        d = models.model_dir(mid, self._mdir())
-        target = d if os.path.isdir(d) else os.path.join(self._mdir(), "models")
-        if not os.path.isdir(target):
-            target = self._mdir()
-        if not os.path.isdir(target) or not open_folder(target):
+        if m is None or m["builtin"] or not models.ready(mid, self._mdir()):
+            return {"ok": False, "error": "This model has no installed download folder."}
+        if not open_folder(models.model_dir(mid, self._mdir())):
             return {"ok": False, "error": "Couldn't open the folder."}
         return {"ok": True}
 

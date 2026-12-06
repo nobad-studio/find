@@ -206,13 +206,16 @@ def test_model_folder_opens_only_a_catalog_models_folder(tmp_path, monkeypatch):
     a = api_mod.Api(None, st, type("Ix", (), {"embedder": None, "photo_text": None})(), None)
     a._models_dir = str(tmp_path)
     assert a.model_folder("windows-ocr")["ok"] is False                       # built into Windows: no folder
-    assert a.model_folder("..\..\Windows")["ok"] is False
+    assert a.model_folder(r"..\..\Windows")["ok"] is False
     assert opened == []
-    assert a.model_folder("siglip-base")["ok"] is True                        # not downloaded: the data folder
-    assert opened == [str(tmp_path)]
+    assert not a.model_folder("siglip-base")["ok"] and opened == []
+    rows = {m["id"]: m for m in a.models()["models"]}
+    assert rows["siglip-base"]["dir"] == rows["llama-cpu"]["dir"] == ""
     d = models.model_dir("siglip-base", str(tmp_path))
-    import os
     os.makedirs(d)
+    for name, (_, size, _) in models.get("siglip-base")["files"].items():
+        with open(os.path.join(d, name), "wb") as f:
+            f.truncate(size)
     assert a.model_folder("siglip-base")["ok"] and opened[-1] == d            # downloaded: its own folder
     rows = {m["id"]: m for m in a.models()["models"]}
     assert rows["siglip-base"]["dir"] == d and rows["windows-ocr"]["dir"] == ""
@@ -479,3 +482,36 @@ def test_model_cache_cleanup_only_removes_old_download_artifacts(a):
     assert models.clean_download_cache(a._models_dir, 1000) == len(removed)
     assert not any(p.exists() for p in removed)
     assert all(p.exists() for p in kept)
+
+
+def test_changing_download_folder_preserves_existing_and_verified_installations(a, tmp_path, monkeypatch):
+    from pathlib import Path
+
+    monkeypatch.setattr(models, "DATA_DIR", a._mdir())
+    monkeypatch.setattr(models, "storage_settings", a._settings)
+    old = "minilm-l6-v2"
+    new = "multilingual-e5-small"
+    _fake_download(a, old)
+    old_folder = models.model_dir(old)
+    selected = tmp_path / "external"
+    selected.mkdir()
+
+    def fetch(url, dest, size, sha, name, progress=None, part=".part"):
+        with open(dest, "wb") as f:
+            f.truncate(size)
+
+    monkeypatch.setattr(api_mod.embed, "_fetch_verified", fetch)
+    assert "model_download_parent" not in a.set_settings({"model_download_parent": "relative"})["changed"]
+    assert a.set_settings({"model_download_parent": str(selected)})["changed"] == ["model_download_parent"]
+    assert a.model_download(new, "DOWNLOAD")["ok"]
+    a._mdl_thread.join(5)
+    assert a._mdl[new]["state"] == "ready", a._mdl[new]["error"]
+    installed = selected / models.MODEL_STORAGE_FOLDER / "models" / new
+    assert Path(models.model_dir(new)) == installed
+    assert models.ready(new) and models.model_dir(old) == old_folder and models.ready(old)
+    assert a.set_settings({"model_download_parent": ""})["changed"] == ["model_download_parent"]
+    assert models.ready(new) and Path(models.model_dir(new)) == installed
+    settings = api_mod.models.storage_settings
+    from nobadfind.settings import Settings
+    monkeypatch.setattr(models, "storage_settings", Settings(settings.path))
+    assert models.ready(new) and Path(models.model_dir(new)) == installed

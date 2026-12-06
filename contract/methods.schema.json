@@ -3344,6 +3344,17 @@
         "models_stay_loaded": {
           "type": "boolean"
         },
+        "clean_model_cache": {
+          "type": "boolean"
+        },
+        "model_download_parent": {
+          "type": "string",
+          "maxLength": 1023
+        },
+        "model_locations": {
+          "type": "object",
+          "additionalProperties": {"type": "string"}
+        },
         "update_check": {
           "type": "boolean"
         },
@@ -3525,6 +3536,9 @@
         "search_history",
         "settings_rev",
         "models_stay_loaded",
+        "clean_model_cache",
+        "model_download_parent",
+        "model_locations",
         "update_check",
         "creative_apps",
         "notify_toasts",
@@ -3713,6 +3727,13 @@
         },
         "models_stay_loaded": {
           "type": "boolean"
+        },
+        "clean_model_cache": {
+          "type": "boolean"
+        },
+        "model_download_parent": {
+          "type": "string",
+          "maxLength": 1023
         },
         "update_check": {
           "type": "boolean"

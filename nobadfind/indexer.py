@@ -1117,7 +1117,7 @@ class Indexer:
             threads = min(most, max(1, workers_for(level, plan_))) if plan_ else most
             spec = models.get(mid) if mid else None
             self._mpool = cf.ProcessPoolExecutor(max_workers=1, initializer=embed.init_meaning_worker,
-                                                 initargs=(models.model_dir(mid) if mid else embed.MODEL_DIR,
+                                                 initargs=(models.model_dir(mid or models.DEFAULT_TEXT),
                                                            threads, gpu, spec))
             self._mpool_gpu, self._mpool_model = gpu, mid
             self._mpool_plan = plan_.get("model_threads")
@@ -1400,7 +1400,7 @@ class Indexer:
                         break
                     batch = rows[i:i + step]
                     away = self._away()
-                    pdir = models.model_dir(made_with) if made_with else photo.PHOTO_DIR
+                    pdir = models.model_dir(made_with or models.DEFAULT_PHOTO)
                     fut = pool.submit(photo.embed_photos, [(f, p, m, pdir) for f, p, m in batch], away)
                     try:
                         results = self._await(fut, JOB_TIMEOUT)     # paused time doesn't count

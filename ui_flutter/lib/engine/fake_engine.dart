@@ -1050,7 +1050,9 @@ class FakeEngine implements EngineApi {
   @override
   Future<ActionResult> modelFolder(String id) => _new('model_folder', () {
     final m = modelsInfo.models.where((x) => x.id == id).firstOrNull;
-    return m == null || m.builtin ? const ActionResult(false, 'That model is part of Windows.') : _ok;
+    return m == null || m.builtin || !m.onDisk
+        ? const ActionResult(false, 'This model has no installed download folder.')
+        : _ok;
   });
 
   @override

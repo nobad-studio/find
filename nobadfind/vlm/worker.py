@@ -107,7 +107,10 @@ def memory_note(need_mb):
 def _prepare(model):
     """Load the pinned runtime's DLLs (quiet) before any picture is decoded: winrt brings an older MSVCP140, and
     whichever loads first wins (ocr._load)."""
-    from . import llama_api
+    from . import llama_api, runtime
+    pin = model.get("runtime_pin")
+    if pin and not runtime.verify_custom_install(pin, model["runtime"]):
+        raise RuntimeError("The custom picture runtime could not be verified. Download it again.")
     llama_api.load(model["runtime"], quiet=True)
 
 

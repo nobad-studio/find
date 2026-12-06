@@ -19,7 +19,7 @@ import os
 import queue
 import threading
 
-from . import embed, jobs, winapi
+from . import embed, jobs, models, winapi
 from .const import APP_NAME, APP_VER, DATA_DIR, DB_PATH, KEY_PATH, LOG_PATH, SETTINGS_PATH
 from .log import init as init_log, log
 
@@ -484,6 +484,7 @@ def run(stop=None, open_ui=None, lock=None):
     from .watchdog import Watchdog
 
     settings = Settings(SETTINGS_PATH)
+    models.storage_settings = settings
     store = Store(DB_PATH, KEY_PATH)
     if not store.encrypted:
         log("SQLCipher missing: the index is NOT encrypted", "warn")

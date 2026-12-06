@@ -37,3 +37,8 @@ Use [private vulnerability reporting](https://github.com/nobad-studio/find/secur
 ## 2026-12-06 — Opt-in model cache cleanup
 
 Settings → Models & languages → Model storage now offers **Clean up unfinished model downloads**, off by default. The engine checks in the background when Windows is idle and runs a cleanup at most daily per engine session. It removes only known model and runtime download artifacts older than seven days. The download lock prevents cleanup from overlapping a model download. Installed weights, installed runtimes, runtime rollback copies, and unrelated files are preserved.
+
+## 2026-12-06 — Model download location and 1.3.0 release preparation
+
+- Model details expose the folder only after installation. The storage setting chooses a local destination for future downloads. The engine records a custom location after the pinned downloads verify, so changing the destination leaves installed search models and runtimes available where they were installed.
+- Refreshed the RPC schema and fixtures for the storage settings and prepared 1.3.0 notes. Release publication still requires the Windows build and the protected main-branch review and merge.

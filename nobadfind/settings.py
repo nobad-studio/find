@@ -97,6 +97,14 @@ def coerce(key, value):
         if v == "":
             return ""                                   # cleared (0.9.1): no shortcut; the Start menu and the icon open it
         return v if _HOTKEY.match(v) else d
+    if key in ("model_download_parent", "model_locations"):
+        from . import models
+        if key == "model_download_parent":
+            return models.storage_parent(value)
+        if not isinstance(value, dict):
+            return {}
+        return {mid: folder for mid, v in value.items() if models.get(mid) is not None
+                and (folder := models.storage_parent(v))}
     if key in ("text_model", "photo_model"):
         from . import models
         return value if isinstance(value, str) and value in models.ids(key[:-6]) else d

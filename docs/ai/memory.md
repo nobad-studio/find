@@ -1,0 +1,1 @@
+- 1.3.0 adds a destination for new model downloads and keeps verified installations at their recorded locations. See the [work journal](work-journal.md).

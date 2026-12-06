@@ -61,6 +61,16 @@ def _verified(d, pins):
     return True
 
 
+def verify_custom_install(mid, folder):
+    """Verify a relocated executable runtime before adding its folder to Windows' DLL search."""
+    pins = _entry(mid)["files_in_zip"]
+    try:
+        dlls = {n for n in os.listdir(folder) if n.lower().endswith(".dll")}
+        return dlls == set(pins) and _verified(folder, pins)
+    except OSError:
+        return False
+
+
 def _rmtree(path):
     if os.path.isdir(path):
         shutil.rmtree(path)
@@ -128,7 +138,7 @@ def install(mid, data_dir, progress=None):
     progress(name, got, size) follows the zip download. Raises (ValueError / OSError) and leaves nothing behind."""
     m = _entry(mid)
     pins = m["files_in_zip"]
-    final = models.model_dir(mid, data_dir)
+    final = models.install_dir(mid, data_dir)
     if _verified(final, pins):
         return final                                        # already there and checked: no download
     zname, size, sha = m["files"]["zip"]

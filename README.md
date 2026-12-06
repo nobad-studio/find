@@ -23,6 +23,7 @@ they're about, and tells you why each result matched.
   that were measured to suit a PC like yours, with their size, memory and why; one consent downloads the ones you
   keep ticked. A model above the suggestion shows its measured cost first; Reset to suggested goes back. Only a
   mid-range PC has been measured so far, so on others many models say "Not measured" ([measurements](docs/measurements.md)).
+- **Model storage (1.3).** Choose a local folder for new model and runtime downloads under Settings → Models & languages → Model storage. Existing downloads stay where they are. Turn on idle cleanup there to remove abandoned download files older than a week.
 - **Talk about a photo (optional, 1.1).** Describe a photo, ask about it ("what's written here?") or compare
   two, with a small vision model that runs on your PC (SmolVLM2 500M, 520 MB; Qwen3-VL 2B, 1,481 MB, for deeper
   answers). One consent covers the model and the llama.cpp runtime it runs on. On the reference PC (i5-12500H,

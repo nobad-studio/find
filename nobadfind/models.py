@@ -338,9 +338,31 @@ def ids(feature=None):
     return [m["id"] for m in CATALOG if feature is None or m["feature"] == feature]
 
 
-def model_dir(mid, data_dir=DATA_DIR):
+# The engine installs this settings object before starting the indexer. Workers receive resolved paths.
+storage_settings = None
+MODEL_STORAGE_FOLDER = "NOBAD Find Models"
+
+
+def storage_parent(value):
+    if not isinstance(value, str) or not value or len(value) >= 1024 or "\x00" in value:
+        return ""
+    if not os.path.isabs(value) or value.startswith(("\\", "//")):
+        return ""
+    return os.path.normpath(value)
+
+
+def install_dir(mid, data_dir):
     m = _BY_ID[mid]
     return os.path.join(data_dir, m.get("dir") or os.path.join("models", mid))
+
+
+def model_dir(mid, data_dir=None):
+    data_dir = DATA_DIR if data_dir is None else data_dir
+    if storage_settings is not None and data_dir == DATA_DIR:
+        parent = (storage_settings.get("model_locations") or {}).get(mid)
+        if parent:
+            data_dir = os.path.join(parent, MODEL_STORAGE_FOLDER)
+    return install_dir(mid, data_dir)
 
 
 def clean_download_cache(data_dir, older_than):
@@ -378,7 +400,7 @@ def clean_download_cache(data_dir, older_than):
     for m in CATALOG:
         if m["builtin"]:
             continue
-        folder = model_dir(m["id"], data_dir)
+        folder = install_dir(m["id"], data_dir)
         if m["feature"] == "runtime":
             archive = m["files"]["zip"][0]
             removed += clean(os.path.dirname(folder), (archive, archive + ".dl.part"))
@@ -388,7 +410,7 @@ def clean_download_cache(data_dir, older_than):
     return removed
 
 
-def ready(mid, data_dir=DATA_DIR):
+def ready(mid, data_dir=None):
     """Every file of the model on disk at its exact size (the SHA-256 was checked when it was downloaded)."""
     m = get(mid)
     if m is None:
@@ -403,7 +425,7 @@ def ready(mid, data_dir=DATA_DIR):
                for n, (_p, size, _sha) in m["files"].items())
 
 
-def missing_mb(mid, data_dir=DATA_DIR):
+def missing_mb(mid, data_dir=None):
     """MB still to download for this model: only the files not on disk at their exact size (a re-pinned file, e.g.
     SigLIP 2's vision in 2026-11-22, is 177 MB to fetch, not the model's 481 MB). 0 when ready or built in."""
     m = get(mid)
@@ -426,12 +448,12 @@ def talk_models():
     return [m for m in CATALOG if m["feature"] == "talk"]
 
 
-def runtime_for(device, data_dir=DATA_DIR):
+def runtime_for(device, data_dir=None):
     """The llama.cpp runtime id to use: llama-vulkan for "vulkan" when it is on disk, else llama-cpu."""
     return "llama-vulkan" if device == "vulkan" and ready("llama-vulkan", data_dir) else "llama-cpu"
 
 
-def talk_runtime(pc, data_dir=DATA_DIR):
+def talk_runtime(pc, data_dir=None):
     """The runtime talk about a photo uses on this PC: the one on disk (llama-vulkan first), else the one to
     download: llama-vulkan when Windows lists a graphics adapter (hardware.scan "gpu"), else llama-cpu."""
     rid = runtime_for("vulkan", data_dir)

@@ -61,6 +61,7 @@ class Settings {
     'browser_data': 'off',
     'models_stay_loaded': false,
     'clean_model_cache': false,
+    'model_download_parent': '',
     'update_check': true,
     'notify_toasts': true,
     'notify_level': 'warning',
