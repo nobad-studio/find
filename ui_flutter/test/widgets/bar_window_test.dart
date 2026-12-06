@@ -226,6 +226,17 @@ void main() {
     expect(tester.widget<BarPreview>(preview).result.id, isNot(first));
   });
 
+  testWidgets('compact PDF preview requests a thumbnail even with a matching snippet', (tester) async {
+    final engine = FakeEngine(files: const [
+      FileResult(id: 41, name: 'report.pdf', kind: 'pdf', snippet: 'Quarterly report'),
+    ]);
+    await pumpBar(tester, engine, rows: BarSize.previewRows);
+    await type(tester, 'report');
+    await tester.pump(const Duration(milliseconds: 70));
+    expect(engine.thumbsAsked, contains(41));
+    expect(find.byType(BarPreview), findsOneWidget);
+  });
+
   testWidgets('long folders keep their end', (tester) async {
     final engine = FakeEngine(files: manyFiles(1));
     await pumpBar(tester, engine, rows: 1);

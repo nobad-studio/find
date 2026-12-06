@@ -415,3 +415,9 @@ def test_the_registry_is_read_once_per_refresh(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher, "_registry_apps", lambda: n.append(1) or ([], {}))
     launcher.Launcher(str(tmp_path), run=lambda a: None).refresh()
     assert len(n) == 1
+
+
+def test_transposed_app_name_without_a_launch_verb(tmp_path):
+    catalog, ran = make(tmp_path)
+    assert titles(catalog, "spotfiy")[0] == "Spotify"
+    assert not ran

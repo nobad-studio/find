@@ -21,7 +21,7 @@ class FindController extends ChangeNotifier {
     this.engine, {
     this.limit,
     this.channel = 'main',
-    this.debounce = const Duration(milliseconds: 60),
+    this.debounce = const Duration(milliseconds: 40),
     this.toasts,
     Future<void> Function(String)? copy,
     this.recent,

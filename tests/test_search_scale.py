@@ -251,3 +251,14 @@ def test_compact_name_index_preserves_results_and_updates(tmp_path):
     s.upsert_files([(paths[1], "annual tax review.txt", folder, ".txt", "text", 10, 2.0, 1.0, 1)])
     assert [r["name"] for r in search.search(s, "annual")["results"]] == ["annual tax review.txt"]
     s.close()
+
+
+def test_close_spelling_respects_file_filters_and_prefers_literal(tmp_path):
+    s = _store(tmp_path, ["quarterly report.txt", "quartz.txt"])
+    s.upgrade_name_index()
+    rows = search.search(s, "quatrerly")["results"]
+    assert [(r["name"], r["why"]) for r in rows] == [("quarterly report.txt", ["similar spelling"])]
+    assert search.search(s, "quatrerly report.txt")["results"][0]["why"] == ["similar spelling"]
+    assert not search.search(s, "quatrerly report.pdf")["results"]
+    assert not search.search(s, "quatrerly", filters={"kind": "image"})["results"]
+    assert search.search(s, "quarterly")["results"][0]["why"] == ["name matches"]

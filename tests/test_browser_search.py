@@ -483,3 +483,12 @@ def test_real_browser_results_match_the_contract(tmp_path):
         assert any(x["kind"] == "browser" for x in r["result"]["results"]) is False
     finally:
         s.close()
+
+
+def test_files_precede_browser_matches_even_when_sorted(tmp_path):
+    s = _store(tmp_path, time.time())
+    for sort in ("", "newest", "name"):
+        r = search.search(s, "github", browser=True, filters={"sort": sort})
+        assert r["results"][0]["name"] == "github notes.txt"
+        assert all(item["kind"] == "browser" for item in r["results"][1:])
+        assert any("Browser matches" in note for note in r["notes"])
