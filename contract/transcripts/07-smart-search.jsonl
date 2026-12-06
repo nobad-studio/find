@@ -24,3 +24,9 @@
 {"recv": {"jsonrpc": "2.0", "id": 11, "result": {"ok": true, "error": ""}}}
 {"send": {"jsonrpc": "2.0", "id": 12, "method": "suggest", "params": {"text": "ta", "channel": "Bad Channel"}}}
 {"recv": {"jsonrpc": "2.0", "id": 12, "error": {"code": -32602, "message": "'channel' is a short name: main, home, bar or similar"}}}
+{"note": "Alt+Enter in the quick bar can hand the main window a filter-only search."}
+{"send": {"jsonrpc": "2.0", "id": 13, "method": "subscribe", "params": {"events": ["show"]}}}
+{"recv": {"jsonrpc": "2.0", "id": 13, "result": {"events": ["show"]}}}
+{"send": {"jsonrpc": "2.0", "id": 14, "method": "to_main", "params": {"text": "", "filters": {"kind": "pdf", "sort": "newest"}}}}
+{"recv": {"jsonrpc": "2.0", "method": "show", "params": {"what": "main", "text": "", "filters": {"kind": "pdf", "sort": "newest"}}}}
+{"recv": {"jsonrpc": "2.0", "id": 14, "result": {"ok": true}}}
