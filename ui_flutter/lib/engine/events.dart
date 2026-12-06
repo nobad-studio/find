@@ -5,6 +5,7 @@ library;
 
 import 'models/update.dart';
 import 'models/json.dart';
+import 'models/result.dart' show SearchFilters;
 import 'models/models_info.dart';
 import 'models/notification.dart';
 import 'models/scope_info.dart';
@@ -55,6 +56,7 @@ sealed class EngineEvent {
         return ShowEvent(
           const {'bar', 'settings', 'index'}.contains(what) ? what : 'main',
           text: t is String ? t : null,
+          filters: m.containsKey('filters') ? SearchFilters.fromJson(m['filters']) : null,
         );
       case 'models':
         return ModelsEvent(ModelsInfo.fromJson(params));
@@ -93,9 +95,10 @@ class StatusFullEvent extends EngineEvent {
 
 /// Bring a window up. [what] "main", "bar", or a main-window page from the engine's tray menu: "settings", "index". [text] null: a hotkey (keep the box); a string: the bar's Alt+Enter.
 class ShowEvent extends EngineEvent {
-  const ShowEvent(this.what, {this.text});
+  const ShowEvent(this.what, {this.text, this.filters});
   final String what;
   final String? text;
+  final SearchFilters? filters;
 }
 
 /// The File Explorer folder the main hotkey was pressed in ('' if none).

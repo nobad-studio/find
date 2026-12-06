@@ -20,6 +20,7 @@ class FindController extends ChangeNotifier {
   FindController(
     this.engine, {
     this.limit,
+    this.channel = 'main',
     this.debounce = const Duration(milliseconds: 60),
     this.toasts,
     Future<void> Function(String)? copy,
@@ -36,6 +37,7 @@ class FindController extends ChangeNotifier {
   late final StreamSubscription<EngineEvent> _sub;
 
   final EngineApi engine;
+  final String channel;
 
   /// Recent searches: the engine's search history, shown under the empty box (no copy kept by the UI).
   final RecentSearches? recent;
@@ -74,6 +76,9 @@ class FindController extends ChangeNotifier {
   bool _busy = false;
   int _seq = 0;
   Timer? _timer;
+  Future<void>? _inFlight;
+  SearchFilters _answeredFilters = SearchFilters.none;
+  bool _hasAnswer = false;
   bool _disposed = false;
   String _here = '';
 
@@ -104,6 +109,8 @@ class FindController extends ChangeNotifier {
   /// The words as they were when the shown answer was asked for.
   String _askedFor = '';
   String get askedFor => _askedFor;
+  bool get hasAnswer => _hasAnswer;
+  bool get answerCurrent => _hasAnswer && _askedFor == _text && _answeredFilters == _filters;
 
   /// Milliseconds from asking the engine to having the answer (pipe + search), for the shown answer.
   int _lastMs = 0;
@@ -152,8 +159,10 @@ class FindController extends ChangeNotifier {
 
   void _schedule({bool now = false}) {
     _timer?.cancel();
+    _seq++;
+    _inFlight = null;
     if (!showingResults) {
-      _seq++;
+      _hasAnswer = false;
       _answer = SearchAnswer.empty;
       _askedFor = '';
       _selected = 0;
@@ -171,11 +180,20 @@ class FindController extends ChangeNotifier {
     }
   }
 
-  Future<void> run() async {
+  Future<void> run() {
+    _timer?.cancel();
+    if (!showingResults) return Future<void>.value();
+    final existing = _inFlight;
+    if (existing != null) return existing;
     final my = ++_seq;
+    return _inFlight = _search(my).whenComplete(() {
+      if (_seq == my) _inFlight = null;
+    });
+  }
+
+  Future<void> _search(int my) async {
     final words = _text;
     final filters = _filters;
-    if (!showingResults) return;
     _busy = true;
     searching.value = true;
     // "busy" only changes the screen while there are no results yet (the skeleton): with results on screen a
@@ -185,7 +203,7 @@ class FindController extends ChangeNotifier {
     SearchAnswer a;
     String notice = '';
     try {
-      a = await engine.search(words, filters: filters);
+      a = await engine.search(words, filters: filters, channel: channel);
     } on EngineOffline {
       a = SearchAnswer.empty;
       notice = "NOBAD Find's engine isn't running. Start it and the search comes back.";
@@ -209,6 +227,8 @@ class FindController extends ChangeNotifier {
         ? a.copyWith(results: rows.sublist(0, lim), more: true)
         : (identical(rows, a.results) ? a : a.copyWith(results: rows));
     _askedFor = words;
+    _answeredFilters = filters;
+    _hasAnswer = true;
     serial++;
     if (hadNone && rows.isNotEmpty) revealSerial++;
     if (_sinceKeystroke.isRunning) lastKeystrokeMs = _sinceKeystroke.elapsedMilliseconds;
@@ -223,7 +243,7 @@ class FindController extends ChangeNotifier {
   /// 0.9.5: the answer for exactly what is typed now. Enter right after typing ("open bluetooth" + Enter) used to
   /// act on the answer to an earlier keystroke, or on none, while the newest search was still on its way.
   Future<void> settle() async {
-    if (_askedFor == _text && !_busy && !(_timer?.isActive ?? false)) return;
+    if (answerCurrent && !_busy && !(_timer?.isActive ?? false)) return;
     _timer?.cancel();
     await run();
   }
@@ -376,16 +396,16 @@ class FindController extends ChangeNotifier {
     return false;
   }
 
-  String? _handOver;
+  (String, SearchFilters?)? _handOver;
 
   /// Words for the search box from outside it (the bar's Alt+Enter), kept until the search screen takes them,
   /// even when another page is open.
-  void handOver(String text) {
-    _handOver = text;
+  void handOver(String text, {SearchFilters? filters}) {
+    _handOver = (text, filters);
     if (!_disposed) notifyListeners();
   }
 
-  String? takeHandOver() {
+  (String, SearchFilters?)? takeHandOver() {
     final t = _handOver;
     _handOver = null;
     return t;

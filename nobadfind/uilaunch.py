@@ -76,7 +76,7 @@ class Launcher:
         self.start = start or winapi.start_outside_job
         self.note = note or (lambda text: None)
         self._started_at = {}                   # "main" / "bar" -> when that UI was started
-        self._pending_text = None               # words for a main window that is starting (the bar's Alt+Enter)
+        self._pending_search = None               # words for a main window that is starting (the bar's Alt+Enter)
         self._told = False
 
     def _starting(self, window, now):
@@ -97,26 +97,32 @@ class Launcher:
             self._started_at[window] = at
             return
         self._started_at.pop(window, None)
-        text, self._pending_text = self._pending_text, None
-        if text and window == "main":
-            self.events.show("main", text)
+        if window == "main" and self._pending_search is not None:
+            text, filters = self._pending_search
+            self._pending_search = None
+            self._show_event("main", text, filters)
 
     def here(self, path):
         return self.events.here(path)
 
-    def show(self, what, text=None):
+    def _show_event(self, what, text, filters):
+        if filters is None:
+            return self.events.show(what, text)
+        return self.events.show(what, text, filters=filters)
+
+    def show(self, what, text=None, filters=None):
         window = window_for(what)
         if self.can_show(window):
             self._started_at.pop(window, None)
-            sent = self.events.show(what, text)
+            sent = self._show_event(what, text, filters)
             if sent != 0:                       # a count from rpc.Events; None from fakes
                 return sent
             # every UI with that window failed to take the event (its pipe broke as it was ending): start one
             log(f"no NOBAD Find window took the show event ({what}): starting the UI", "warn")
         now = self.clock()
         if self._starting(window, now):
-            if text and window == "main":
-                self._pending_text = text
+            if text is not None and window == "main":
+                self._pending_search = (text, filters)
             log(f"the UI ({PAGES.get(what, what)}) was started {now - self._started_at[window]:.0f} s ago and "
                 "hasn't connected yet: waiting for it")
             return None                         # one is starting already; it opens on the page it was given
@@ -130,7 +136,8 @@ class Launcher:
         try:
             self.start(argv_for(exe, what))
             self._started_at[window] = now
-            self._pending_text = text if window == "main" and text else None
+            if window == "main":
+                self._pending_search = (text, filters) if text is not None else None
             log(f"started the UI ({PAGES.get(what, what)})")
         except OSError as e:
             log(f"could not start the UI (error {e.winerror or e.errno})", "warn")

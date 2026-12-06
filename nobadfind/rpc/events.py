@@ -88,10 +88,13 @@ class Events:
         """notify.Center.listen: called on the posting thread; the next tick sends it."""
         self._notifications.append({"item": dict(item), "unread": int(unread)})
 
-    def show(self, what, text=None):
+    def show(self, what, text=None, filters=None):
         if self.on_show is not None:
             self._safe("foreground", self.on_show)       # the UIs may take the front (the pipe server's job)
-        return self.push("show", {"what": what, "text": text})
+        payload = {"what": what, "text": text}
+        if filters is not None:
+            payload["filters"] = filters
+        return self.push("show", payload)
 
     open_window = None      # the engine sets it (Wiring): show a window, starting the UI that has it if needed
 

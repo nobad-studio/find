@@ -1,6 +1,7 @@
 /// Small shared pieces: the NOBAD mark, kind badges, previews, highlighted snippets, tail-cut paths.
 library;
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
@@ -100,10 +101,11 @@ class KindBadge extends StatelessWidget {
 }
 
 class ResultThumb extends StatefulWidget {
-  const ResultThumb({super.key, required this.engine, required this.result, this.size = 56});
+  const ResultThumb({super.key, required this.engine, required this.result, this.size = 56, this.loadDelay = Duration.zero});
   final EngineApi engine;
   final FileResult result;
   final double size;
+  final Duration loadDelay;
 
   @override
   State<ResultThumb> createState() => _ResultThumbState();
@@ -111,6 +113,7 @@ class ResultThumb extends StatefulWidget {
 
 class _ResultThumbState extends State<ResultThumb> {
   Uint8List? _bytes;
+  Timer? _loadTimer;
 
   @override
   void initState() {
@@ -128,11 +131,26 @@ class _ResultThumbState extends State<ResultThumb> {
   }
 
   void _ask() {
+    _loadTimer?.cancel();
     if (!widget.result.hasThumb) return;
+    if (widget.loadDelay > Duration.zero) {
+      _loadTimer = Timer(widget.loadDelay, _load);
+    } else {
+      _load();
+    }
+  }
+
+  void _load() {
     final id = widget.result.id;
     widget.engine.thumbnail(id).then((b) {
       if (mounted && b != null && widget.result.id == id) setState(() => _bytes = b);
     }, onError: (_) {});
+  }
+
+  @override
+  void dispose() {
+    _loadTimer?.cancel();
+    super.dispose();
   }
 
   @override

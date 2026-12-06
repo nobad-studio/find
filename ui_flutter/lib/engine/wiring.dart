@@ -78,7 +78,7 @@ class PipeEngine implements EngineApi {
   @override
   Future<String> hereFolder() => _pipe.hereFolder();
   @override
-  Future<void> toMain(String text) => _pipe.toMain(text);
+  Future<void> toMain(String text, {SearchFilters filters = SearchFilters.none}) => _pipe.toMain(text, filters: filters);
 
   // ---- 0.8.5 smart search (an engine without it: no suggestions, nothing kept) ----
   @override

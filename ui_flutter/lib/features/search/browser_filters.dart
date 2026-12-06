@@ -19,6 +19,9 @@ List<Widget> browserChoices(
   SearchFilters f, {
   required bool logins,
   required void Function(SearchFilters) set,
+  double? menuHeight,
+  ValueChanged<bool>? onMenuChanged,
+  Future<String?> Function(BuildContext)? pickVisitedDays,
 }) {
   if (!f.isBrowser) return const [];
   final kinds = [
@@ -29,6 +32,8 @@ List<Widget> browserChoices(
   return [
     NbSelect(
       label: 'Browser',
+      menuHeight: menuHeight,
+      onMenuChanged: onMenuChanged,
       compact: true,
       value: f.browser,
       options: kinds,
@@ -38,20 +43,19 @@ List<Widget> browserChoices(
     if (f.browser == 'history')
       NbSelect(
         label: 'Visited',
+        menuHeight: menuHeight,
+        onMenuChanged: onMenuChanged,
         compact: true,
         value: f.visited,
-        options: [
-          ...FilterChoices.visited,
-          if (range != null) (f.visited, range),
-        ],
+        options: [...FilterChoices.visited, if (range != null) (f.visited, range)],
         highlight: f.visited.isNotEmpty,
         onChanged: (v) async {
           if (v != FilterChoices.pick) {
             set(f.copyWith(visited: v));
             return;
           }
-          final days = await pickDays(context);
-          if (days != null) set(f.copyWith(visited: days));
+          final days = await (pickVisitedDays ?? pickDays)(context);
+          if (context.mounted && days != null) set(f.copyWith(visited: days));
         },
       ),
   ];
@@ -107,8 +111,10 @@ class _PickDaysState extends State<_PickDays> {
 
   Widget _field(String label, TextEditingController ctl, {bool first = false}) {
     final c = NbColors.of(context);
-    OutlineInputBorder edge(Color col) =>
-        OutlineInputBorder(borderRadius: NbRadius.controlAll, borderSide: BorderSide(color: col));
+    OutlineInputBorder edge(Color col) => OutlineInputBorder(
+      borderRadius: NbRadius.controlAll,
+      borderSide: BorderSide(color: col),
+    );
     return Semantics(
       label: label,
       textField: true,

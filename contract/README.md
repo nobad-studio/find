@@ -135,8 +135,7 @@ be `""` when not). Files are always named by a result **`id`** from `search`, ne
   forgotten files couldn't be saved, so it is kept in memory for now (the engine tries again).
 - **`here_folder`** `{}` → `{path: string}`: the File Explorer folder the hotkey was pressed in (what "here" means), or
   `""`. The `here` event brings the same value as soon as it is known.
-- **`to_main`** `{text?: string (≤ 2000)}` → `{ok: true}`: the bar's Alt+Enter. The engine sends `show {what: "main", text}`,
-  so the main window comes up with the same words in its search box.
+- **`to_main`** `{text, filters?}` → `{ok}`: opens the full window from the shortcut bar. The `show` event carries the query and optional search filters, including a filter-only query. The engine holds them while a closed window starts.
 
 ### Notifications
 
@@ -473,7 +472,7 @@ Subscribe with `subscribe`. Each is `{"jsonrpc":"2.0","method":"<name>","params"
   subscribed to waits (the last 5) and goes to the first connection that subscribes to `notice`.
 - **`models`** → the `models` result: something in it changed (a download changed state, a model was chosen,
   removed or became active, the language focus changed). Looked at about once a second.
-- **`show`** → `{what: main|bar|settings|index, text: string|null}`: bring that window up (`settings`, `index`: the
+- **`show`** → `{what: main|bar|settings|index, text: string|null, filters?}`: bring that window up (`settings`, `index`: the
   main window on that page, from the tray menu). `text` null: a hotkey was pressed, keep the
   search box as it is; a string: the bar's Alt+Enter (`to_main`), put it in the search box and search. The engine
   has already allowed the UI processes to take the front.

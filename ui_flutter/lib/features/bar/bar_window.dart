@@ -1,4 +1,4 @@
-/// The quick find bar (`--bar`): frameless, on top, 640 px wide, a third of the way down the monitor with the
+/// The quick find bar (`--bar`): frameless, on top, 840 px wide, a third of the way down the monitor with the
 /// mouse; at most 8 rows tall, scrolling through every result the engine sends (the less sure ones too, under
 /// "Less sure"); Enter opens, Ctrl+Enter shows in folder, Alt+Enter hands the words to the main window,
 /// Esc hides. The engine's bar hotkey shows it.
@@ -16,6 +16,10 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/colors.dart';
+import '../../widgets/controls.dart';
+import '../search/browser_filters.dart' show pickDays;
+import '../search/filter_bar.dart';
+import '../search/searching_ring.dart';
 import '../../app/theme/tokens.dart';
 import '../../app/theme/typography.dart';
 import '../../engine/engine_api.dart';
@@ -49,7 +53,7 @@ class BarWindow extends StatefulWidget {
 
 class _BarWindowState extends State<BarWindow> {
   // every result the engine sends (no cut to the window's rows): the list scrolls
-  late final FindController find = FindController(widget.engine, debounce: const Duration(milliseconds: 90));
+  late final FindController find = FindController(widget.engine, channel: 'bar');
   final scroll = SmoothScrollController(); // wheel notches glide
   (int, int)? _followed;
   final box = GhostTextController();
@@ -61,6 +65,10 @@ class _BarWindowState extends State<BarWindow> {
   bool _quiet = false;
   late final StreamSubscription<EngineEvent> _shows;
   int _rows = -1;
+  bool _filtersOpen = false;
+  bool _filterMenu = false;
+  bool _filterDialog = false;
+  int get filterRows => _filtersOpen ? 1 : 0;
 
   @override
   void initState() {
@@ -76,7 +84,20 @@ class _BarWindowState extends State<BarWindow> {
       box.ghost = sug.ghostFor(box.text);
       _fit();
     });
-    find.addListener(() => sug.exclude = {for (final r in find.results.take(BarSize.maxRows)) r.id});
+    List<FileResult>? lastResults;
+    SearchFilters lastFilters = find.filters;
+    find.addListener(() {
+      if (lastFilters != find.filters) {
+        lastFilters = find.filters;
+        _activation++;
+        sug.close();
+      }
+      final results = find.results;
+      if (!identical(lastResults, results)) {
+        lastResults = results;
+        sug.exclude = {for (final r in results.take(BarSize.maxRows)) r.id};
+      }
+    });
     find.addListener(_fit);
     find.addListener(_follow);
     _shows = widget.engine.events.listen((e) {
@@ -92,11 +113,11 @@ class _BarWindowState extends State<BarWindow> {
   }
 
   /// The understood parts' line (the bar's filters), while there's an answer that has them.
-  int get chipRows => find.askedFor.isNotEmpty && find.text.trim().isNotEmpty && find.answer.parts.isNotEmpty ? 1 : 0;
+  int get chipRows => find.answerCurrent && find.answer.parts.isNotEmpty ? 1 : 0;
 
   /// Suggestion rows on show now (always leaving a row for the results).
-  int get suggestionRows => sug.isOpen && find.text.trim().isNotEmpty
-      ? sug.items.length.clamp(0, maxSuggestions).clamp(0, BarSize.maxRows - 1 - chipRows)
+  int get suggestionRows => sug.isOpen && sug.askedFor == find.text && find.text.trim().isNotEmpty
+      ? sug.items.length.clamp(0, maxSuggestions).clamp(0, BarSize.maxRows - 2 - filterRows - chipRows - hintRows)
       : 0;
 
   /// Windows settings, tools and apps for the question (0.9.3: in the bar too, like the window), at most four.
@@ -106,7 +127,7 @@ class _BarWindowState extends State<BarWindow> {
   // Reserve room for the selected file and its overflow footer. Extra actions live in the menu.
   int get actionRows {
     final reserved = find.results.isEmpty ? 0 : 2;
-    final room = BarSize.maxRows - chipRows - hintRows - suggestionRows - reserved;
+    final room = BarSize.maxRows - filterRows - chipRows - hintRows - suggestionRows - reserved;
     return room.clamp(0, actionItems.length);
   }
 
@@ -117,7 +138,7 @@ class _BarWindowState extends State<BarWindow> {
 
   /// 0.9.5, as in the window: what this search needs (a model to download or switch on, photos still being
   /// looked at) takes two rows; otherwise the answer's first note (part of the index not looked at yet...) one.
-  bool get _asked => find.askedFor.isNotEmpty && find.text.trim().isNotEmpty;
+  bool get _asked => find.answerCurrent;
   SearchNeed? get need => _asked && find.answer.needs.isNotEmpty ? find.answer.needs.first : null;
   String get note => _asked && need == null && find.answer.notes.isNotEmpty ? find.answer.notes.first : '';
   int get hintRows => need != null ? 2 : (note.isNotEmpty ? 1 : 0);
@@ -140,16 +161,17 @@ class _BarWindowState extends State<BarWindow> {
   int get resultRows => find.results.length + (weakSeparator < 0 ? 0 : 1);
 
   /// More lines than the window has room for: the list scrolls and the last line says how many there are.
-  bool get overflows => chipRows + hintRows + suggestionRows + actionRows + resultRows > BarSize.maxRows;
+  bool get overflows => filterRows + chipRows + hintRows + suggestionRows + actionRows + resultRows > BarSize.maxRows;
 
   /// Rows the window needs: chips, suggestions and results (and the count line), or one for "No match for …".
   int get rowsNeeded {
-    if (find.text.trim().isEmpty) return 0;
-    final ns = suggestionRows;
-    if (find.askedFor.isEmpty) return ns;
-    if (find.results.isEmpty) return chipRows + hintRows + ns + (actionRows > 0 ? actionRows : 1);
-    final n = overflows ? BarSize.maxRows : chipRows + hintRows + ns + actionRows + resultRows;
-    return n < BarSize.previewRows ? BarSize.previewRows : n; // 0.9.5: room for the preview beside the list
+    final headers = filterRows + chipRows + hintRows + suggestionRows + actionRows;
+    if (!find.showingResults) return filterRows;
+    if (find.results.isEmpty) {
+      return (headers + (_asked && actionItems.isEmpty ? 1 : 0)).clamp(0, BarSize.maxRows);
+    }
+    final rows = overflows ? BarSize.maxRows : headers + resultRows;
+    return rows.clamp(BarSize.previewRows + filterRows, BarSize.maxRows);
   }
 
   /// ↑/↓ moved the selection: scroll the list so the selected row is in view (every row is BarSize.row tall).
@@ -185,12 +207,12 @@ class _BarWindowState extends State<BarWindow> {
   }
 
   void _down() {
-    if (sug.down(noResults: find.results.isEmpty)) return;
+    if (sug.down(noResults: find.results.isEmpty, visible: suggestionRows)) return;
     find.move(1);
   }
 
   void _up() {
-    if (sug.up(atTop: find.results.isEmpty || find.selected == 0)) return;
+    if (sug.up(atTop: find.results.isEmpty || find.selected == 0, visible: suggestionRows)) return;
     find.move(-1);
   }
 
@@ -198,7 +220,7 @@ class _BarWindowState extends State<BarWindow> {
   int? _pendingEnter;
 
   Future<void> _enter() async {
-    final x = sug.current;
+    final x = sug.highlighted < suggestionRows ? sug.current : null;
     if (x == null) {
       sug.close();
       final activation = _activation;
@@ -206,7 +228,7 @@ class _BarWindowState extends State<BarWindow> {
       _pendingEnter = activation;
       try {
         await find.settle();
-        if (!mounted || !_visible || activation != _activation || find.askedFor != box.text) return;
+        if (!mounted || !_visible || activation != _activation || !find.answerCurrent) return;
         final action = find.launchAction;
         final ok = action == null ? await find.openSelected() : await find.runAction(action);
         if (ok && mounted && activation == _activation) hide();
@@ -228,6 +250,7 @@ class _BarWindowState extends State<BarWindow> {
   void _escape() {
     _activation++;
     if (sug.close()) return;
+    if (_filtersOpen) return _toggleFilters();
     hide();
   }
 
@@ -243,10 +266,39 @@ class _BarWindowState extends State<BarWindow> {
   }
 
   void _fit() {
-    final n = rowsNeeded;
+    final n = _menu.isOpen || _filterMenu || _filterDialog ? BarSize.maxRows : rowsNeeded;
     if (n != _rows) {
       _rows = n;
       widget.window.fitBar(n);
+    }
+  }
+
+  void _toggleFilters() {
+    _activation++;
+    setState(() => _filtersOpen = !_filtersOpen);
+    if (!_filtersOpen) _filterMenu = false;
+    _fit();
+    focus.requestFocus();
+  }
+
+  void _filterMenuChanged(bool open) {
+    _filterMenu = open;
+    _fit();
+  }
+
+  Future<T?> _withFilterDialog<T>(Future<T?> Function() showDialog) async {
+    final activation = _activation;
+    _filterDialog = true;
+    _fit();
+    try {
+      final value = await showDialog();
+      return mounted && _visible && activation == _activation ? value : null;
+    } finally {
+      _filterDialog = false;
+      if (mounted && _visible) {
+        _fit();
+        focus.requestFocus();
+      }
     }
   }
 
@@ -260,7 +312,7 @@ class _BarWindowState extends State<BarWindow> {
   Timer? _settle;
   late final AppLifecycleListener _life = AppLifecycleListener(
     onInactive: () {
-      if (_visible && !_settling) hide();
+      if (_visible && !_settling && !_filterDialog) hide();
     },
   );
 
@@ -344,8 +396,7 @@ class _BarWindowState extends State<BarWindow> {
     return [
       for (final action in actionItems.skip(actionRows)) _item(action.title, () => _runBarAction(action)),
       _item('Open NOBAD Find', () {
-        unawaited(widget.engine.toMain(box.text).catchError((Object _) {}));
-        hide();
+        unawaited(_toMain());
       }),
       _item('Settings', () => _openPage('settings')),
       _item('Index', () => _openPage('index')),
@@ -371,8 +422,11 @@ class _BarWindowState extends State<BarWindow> {
     _settling = true;
     _settle?.cancel();
     _settle = Timer(const Duration(milliseconds: 400), () => _settling = false);
+    _filtersOpen = false;
+    _filterMenu = false;
     _quiet = true;
     box.clear();
+    find.clearFilters();
     _quiet = false;
     sug.close();
     setState(() => _open = false);
@@ -399,8 +453,11 @@ class _BarWindowState extends State<BarWindow> {
 
   void _gone() {
     widget.window.hide();
+    _filtersOpen = false;
+    _filterMenu = false;
     _quiet = true;
     box.clear();
+    find.clearFilters();
     _quiet = false;
     sug.close();
     if (mounted) setState(() => _open = true);
@@ -418,7 +475,7 @@ class _BarWindowState extends State<BarWindow> {
   Future<void> _toMain() async {
     final words = box.text;
     try {
-      await widget.engine.toMain(words);
+      await widget.engine.toMain(words, filters: find.filters);
     } on Object {
       return;
     }
@@ -481,6 +538,7 @@ class _BarWindowState extends State<BarWindow> {
               const SingleActivator(LogicalKeyboardKey.enter, control: true): () => _act(reveal: true),
               const SingleActivator(LogicalKeyboardKey.enter, alt: true): _toMain,
               const SingleActivator(LogicalKeyboardKey.escape): _escape,
+              const SingleActivator(LogicalKeyboardKey.keyF, alt: true): _toggleFilters,
               const SingleActivator(LogicalKeyboardKey.delete, shift: true): () => _rowAction(ResultAction.forget),
               const SingleActivator(LogicalKeyboardKey.keyC, control: true): _copy,
             },
@@ -493,15 +551,35 @@ class _BarWindowState extends State<BarWindow> {
                     canRequestFocus: false,
                     skipTraversal: true,
                     onKeyEvent: _ghostKeys,
-                    child: _Field(box: box, focus: focus, find: find, onMark: (pos) => _openMenu(_appMenu(), pos)),
+                    child: _Field(
+                      box: box,
+                      focus: focus,
+                      find: find,
+                      filtersOpen: _filtersOpen,
+                      onFilters: _toggleFilters,
+                      onMark: (pos) => _openMenu(_appMenu(), pos),
+                    ),
                   ),
                 ),
+                if (_filtersOpen)
+                  SizedBox(
+                    height: BarSize.row.toDouble(),
+                    child: FilterBar(
+                      controller: find,
+                      horizontal: true,
+                      onDone: focus.requestFocus,
+                      onMenuChanged: _filterMenuChanged,
+                      pickFolder: () async => await _withFilterDialog(widget.engine.pickFolder) ?? const FolderPick(''),
+                      pickVisitedDays: (context) => _withFilterDialog(() => pickDays(context)),
+                    ),
+                  ),
                 Expanded(
                   child: ListenableBuilder(
                     listenable: Listenable.merge([find, sug]),
                     builder: (context, _) {
-                      if (rowsNeeded == 0) return const SizedBox.shrink();
+                      if (rowsNeeded <= filterRows) return const SizedBox.shrink();
                       final ns = suggestionRows;
+                      final suggestions = sug.items;
                       final best = find.answer.hasGuess ? find.answer.best : null;
                       final separator = weakSeparator;
                       final row = BarSize.row.toDouble();
@@ -546,7 +624,7 @@ class _BarWindowState extends State<BarWindow> {
                                     _NoteLine(note),
                                   for (var i = 0; i < ns; i++)
                                     SuggestionRow(
-                                      s: sug.items[i],
+                                      s: suggestions[i],
                                       typed: sug.askedFor,
                                       lit: i == sug.highlighted,
                                       dense: true,
@@ -555,16 +633,16 @@ class _BarWindowState extends State<BarWindow> {
                                         _enter();
                                       },
                                       onHover: () => sug.hover(i),
-                                      onForget: sug.items[i].isHistory ? () => sug.forget(sug.items[i]) : null,
+                                      onForget: suggestions[i].isHistory ? () => sug.forget(suggestions[i]) : null,
                                     ),
                                   for (final a in actionItems.take(actionRows))
                                     _ActionLine(a, onTap: () => unawaited(_runBarAction(a))),
-                                  if (find.askedFor.isNotEmpty && find.results.isEmpty && actionItems.isEmpty)
+                                  if (_asked && find.results.isEmpty && actionItems.isEmpty)
                                     _NoMatch(
                                       find.notice.isNotEmpty ? find.notice : find.askedFor.trim(),
                                       isError: find.notice.isNotEmpty,
                                     )
-                                  else if (find.askedFor.isNotEmpty && find.results.isNotEmpty)
+                                  else if (find.results.isNotEmpty)
                                     Expanded(
                                       child: ListView.builder(
                                         controller: scroll,
@@ -591,7 +669,7 @@ class _BarWindowState extends State<BarWindow> {
                                           return at >= BarSize.maxRows
                                               ? rowWidget
                                               : Appear(
-                                                  key: ValueKey((find.serial, find.results[i].id)),
+                                                  key: ValueKey((find.revealSerial, find.results[i].id)),
                                                   delay: Appear.stagger(at),
                                                   lift: 3,
                                                   child: rowWidget,
@@ -604,7 +682,7 @@ class _BarWindowState extends State<BarWindow> {
                                 ],
                               ),
                             ),
-                            if (sel != null && find.askedFor.isNotEmpty)
+                            if (sel != null)
                               SizedBox(
                                 width: BarSize.preview.toDouble(),
                                 child: BarPreview(engine: widget.engine, result: sel),
@@ -625,12 +703,19 @@ class _BarWindowState extends State<BarWindow> {
 }
 
 class _Field extends StatefulWidget {
-  const _Field({required this.box, required this.focus, required this.find, required this.onMark});
+  const _Field({
+    required this.box,
+    required this.focus,
+    required this.find,
+    required this.onMark,
+    required this.filtersOpen,
+    required this.onFilters,
+  });
   final TextEditingController box;
   final FocusNode focus;
   final FindController find;
-
-  /// The n mark: the app menu (open NOBAD Find, Settings, Index, pause, quit).
+  final bool filtersOpen;
+  final VoidCallback onFilters;
   final void Function(Offset globalPosition) onMark;
 
   @override
@@ -655,91 +740,117 @@ class _FieldState extends State<_Field> {
   @override
   Widget build(BuildContext context) {
     final c = NbColors.of(context);
-    return Stack(
-      children: [
-        Positioned.fill(
-          bottom: 6, // the key hint has the last few pixels
-          child: Padding(
-            padding: const EdgeInsets.only(left: 16, right: 20),
-            child: Row(
-              children: [
-                Builder(
-                  builder: (ctx) => Pressable(
-                    onTap: () {
-                      final b = ctx.findRenderObject() as RenderBox?;
-                      widget.onMark(b == null ? Offset.zero : b.localToGlobal(Offset(0, b.size.height + 6)));
-                    },
-                    semanticLabel: 'NOBAD Find menu',
-                    tooltip: 'NOBAD Find menu',
-                    canRequestFocus: false,
-                    ringRadius: NbRadius.controlAll,
-                    builder: (context, p) => AnimatedScale(
-                      scale: p.lit ? 1.06 : 1,
-                      duration: NbMotion.of(context, NbMotion.fast),
-                      child: const NbMark(size: 24),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: widget.box,
-                    focusNode: widget.focus,
-                    autofocus: true,
-                    cursorColor: c.orange,
-                    inputFormatters: [LengthLimitingTextInputFormatter(maxTextLength)],
-                    style: NbType.text(16, c.text),
-                    decoration: InputDecoration(
-                      isCollapsed: true,
-                      border: InputBorder.none,
-                      hintText: 'Find a file',
-                      hintStyle: NbType.text(16, c.dim),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        // the one loud thing: an orange line under the box while it has focus
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          height: 2,
-          child: AnimatedScale(
-            scale: widget.focus.hasFocus ? 1 : 0,
-            alignment: Alignment.centerLeft,
-            duration: NbMotion.of(context, const Duration(milliseconds: 250)),
-            curve: NbMotion.curve,
-            child: DecoratedBox(
+    final focused = widget.focus.hasFocus;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            bottom: 10,
+            child: AnimatedContainer(
+              duration: NbMotion.of(context, NbMotion.fast),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [c.action, c.action.withValues(alpha: 0)],
-                  stops: const [0, .85],
-                ),
+                borderRadius: NbRadius.controlAll,
+                color: c.panel,
+                border: Border.all(color: focused && !c.smoke ? c.orangeA(.6) : c.line2),
+              ),
+              child: Row(
+                children: [
+                  Builder(
+                    builder: (ctx) => Pressable(
+                      onTap: () {
+                        final b = ctx.findRenderObject() as RenderBox?;
+                        widget.onMark(b == null ? Offset.zero : b.localToGlobal(Offset(0, b.size.height + 6)));
+                      },
+                      semanticLabel: 'NOBAD Find menu',
+                      tooltip: 'NOBAD Find menu',
+                      canRequestFocus: false,
+                      ringRadius: NbRadius.controlAll,
+                      builder: (context, p) => AnimatedScale(
+                        scale: p.lit ? 1.06 : 1,
+                        duration: NbMotion.of(context, NbMotion.fast),
+                        child: const NbMark(size: 21),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  SearchingRing(
+                    searching: widget.find.searching,
+                    color: c.smoke ? c.text : c.orange,
+                    size: 17,
+                    child: NbIcon(NbGlyph.search, size: 17, color: c.smoke ? c.text : c.orange),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: RepaintBoundary(
+                      child: TextField(
+                        controller: widget.box,
+                        focusNode: widget.focus,
+                        autofocus: true,
+                        cursorColor: c.orange,
+                        textInputAction: TextInputAction.search,
+                        inputFormatters: [LengthLimitingTextInputFormatter(maxTextLength)],
+                        style: NbType.text(16, c.text),
+                        decoration: InputDecoration(
+                          isCollapsed: true,
+                          border: InputBorder.none,
+                          hintText: 'Find a file',
+                          hintStyle: NbType.text(16, c.dim),
+                        ),
+                      ),
+                    ),
+                  ),
+                  ListenableBuilder(
+                    listenable: widget.box,
+                    builder: (context, _) => widget.box.text.isEmpty
+                        ? const SizedBox.shrink()
+                        : Pressable(
+                            tooltip: 'Clear search',
+                            semanticLabel: 'Clear search',
+                            onTap: () {
+                              widget.box.clear();
+                              widget.focus.requestFocus();
+                            },
+                            builder: (context, state) => Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              child: NbIcon(NbGlyph.close, size: 14, color: state.lit ? c.text : c.muted),
+                            ),
+                          ),
+                  ),
+                  ListenableBuilder(
+                    listenable: widget.find,
+                    builder: (context, _) => NbChipButton(
+                      'Filters',
+                      icon: NbGlyph.sliders,
+                      on: widget.filtersOpen || !widget.find.filters.isEmpty,
+                      tooltip: 'Filters (Alt+F)',
+                      onTap: widget.onFilters,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-        ),
-        Positioned(
-          right: 20,
-          bottom: 3,
-          child: IgnorePointer(
-            child: ListenableBuilder(
-              listenable: widget.find,
-              builder: (context, _) => widget.find.results.isEmpty
-                  ? const SizedBox.shrink()
-                  : widget.find.notice.isNotEmpty
-                  ? Text(widget.find.notice, style: NbType.text(NbSize.micro, c.warn))
-                  : Text(
-                      'Enter opens · Ctrl+Enter shows in folder · Alt+Enter full window · Esc hides',
-                      style: NbType.text(NbSize.micro - .5, c.dim),
-                    ),
+          Positioned(
+            right: 12,
+            bottom: 0,
+            child: IgnorePointer(
+              child: ListenableBuilder(
+                listenable: widget.find,
+                builder: (context, _) => widget.find.results.isEmpty
+                    ? const SizedBox.shrink()
+                    : widget.find.notice.isNotEmpty
+                    ? Text(widget.find.notice, style: NbType.text(NbSize.micro, c.warn))
+                    : Text(
+                        'Enter opens · Ctrl+Enter shows in folder · Alt+Enter full window · Esc hides',
+                        style: NbType.text(NbSize.micro - .5, c.dim),
+                      ),
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -946,7 +1057,7 @@ class _NoMatch extends StatelessWidget {
           : Text.rich(
               TextSpan(
                 children: [
-                  const TextSpan(text: 'No match for '),
+                  TextSpan(text: words.isEmpty ? 'No results match these filters' : 'No match for '),
                   TextSpan(
                     text: words,
                     style: NbType.text(13, c.text, weight: FontWeight.w600),
@@ -1040,7 +1151,12 @@ class BarPreview extends StatelessWidget {
                   children: [
                     if (r.hasThumb && r.snippet.isEmpty && box.maxHeight >= 230) ...[
                       Center(
-                        child: ResultThumb(engine: engine, result: r, size: 132),
+                        child: ResultThumb(
+                          engine: engine,
+                          result: r,
+                          size: 132,
+                          loadDelay: const Duration(milliseconds: 160),
+                        ),
                       ),
                       const SizedBox(height: 10),
                     ],

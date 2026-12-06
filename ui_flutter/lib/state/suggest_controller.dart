@@ -30,12 +30,13 @@ class SuggestController extends ChangeNotifier {
   Timer? _timer;
 
   /// The suggestions for [askedFor] (less the files already on show, see [exclude]).
-  List<Suggestion> get items => _exclude.isEmpty
+  List<Suggestion> get items => _items ??= _exclude.isEmpty
       ? _s.items
       : [
           for (final i in _s.items)
             if (i.id == null || !_exclude.contains(i.id)) i,
         ];
+  List<Suggestion>? _items;
 
   Set<int> _exclude = const {};
 
@@ -44,6 +45,7 @@ class SuggestController extends ChangeNotifier {
     if (setEquals(ids, _exclude)) return;
     final cur = current;
     _exclude = ids;
+    _items = null;
     _hi = cur == null ? -1 : items.indexOf(cur);
     if (!_disposed) notifyListeners();
   }
@@ -69,10 +71,10 @@ class SuggestController extends ChangeNotifier {
   void typed(String text) {
     _timer?.cancel();
     _hi = -1;
+    ++_seq;
     if (text.trim().isEmpty) {
       // an emptied box shows Home (its own recent searches): no list over it; ↓ asks for it (showRecent)
       _open = false;
-      ++_seq;
       _set(Suggestions.none, text);
       return;
     }
@@ -101,6 +103,7 @@ class SuggestController extends ChangeNotifier {
 
   void _set(Suggestions s, String text) {
     _s = s;
+    _items = null;
     _for = text;
     if (_hi >= items.length) _hi = -1;
     if (!_disposed) notifyListeners();
@@ -110,24 +113,28 @@ class SuggestController extends ChangeNotifier {
   /// ↑ on the first result (or with no results) comes up into the list's last row, ↑ goes on up to its first;
   /// ↓ goes down and, past its last row, back to the results (none highlighted: Enter opens the best guess).
   /// False when the key isn't the list's (the results move as before).
-  bool down({bool noResults = false}) {
-    if (!isOpen) return false;
+  bool down({bool noResults = false, int? visible}) {
+    final count = visible ?? items.length;
+    if (!isOpen || count == 0) return false;
     if (_hi < 0) {
       if (!noResults) return false;
       _hi = 0;
     } else {
-      _hi = _hi + 1 >= items.length ? -1 : _hi + 1;
+      _hi = _hi + 1 >= count ? -1 : _hi + 1;
     }
     notifyListeners();
     return true;
   }
 
   /// [atTop]: the first result is selected (or there are none).
-  bool up({required bool atTop}) {
-    if (!isOpen) return false;
+  bool up({required bool atTop, int? visible}) {
+    final count = visible ?? items.length;
+    if (!isOpen || count == 0) return false;
     if (_hi < 0) {
       if (!atTop) return false;
-      _hi = items.length - 1;
+      _hi = count - 1;
+    } else if (_hi >= count) {
+      _hi = count - 1;
     } else if (_hi > 0) {
       _hi--;
     }
@@ -161,6 +168,7 @@ class SuggestController extends ChangeNotifier {
       complete: _s.complete,
     );
     if (_s.complete.toLowerCase() == s.text.toLowerCase()) _s = Suggestions(items: _s.items);
+    _items = null;
     if (_hi >= items.length) _hi = items.length - 1;
     notifyListeners();
     try {

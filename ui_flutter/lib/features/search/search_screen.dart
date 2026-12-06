@@ -124,10 +124,11 @@ class _SearchScreenState extends State<SearchScreen> {
 
   /// The bar's words (Alt+Enter), held by the controller until this screen is there to take them.
   void _takeHandOver() {
-    final t = s.find.takeHandOver();
-    if (t == null) return;
-    box.text = t;
-    box.selection = TextSelection.collapsed(offset: t.length);
+    final request = s.find.takeHandOver();
+    if (request == null) return;
+    final (text, filters) = request;
+    box.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+    if (filters != null) s.find.setFilters(filters);
     focus.requestFocus();
   }
 
