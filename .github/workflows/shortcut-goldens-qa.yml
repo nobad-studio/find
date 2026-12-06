@@ -40,3 +40,15 @@ jobs:
             ui_flutter/test/golden/smart_bar_more_dark.png
           if-no-files-found: error
           retention-days: 1
+      - name: Export synthetic screenshots in check logs
+        shell: pwsh
+        run: |
+          foreach ($name in @('bar_dark.png', 'bar_filters_dark.png', 'smart_bar_dark.png', 'smart_bar_more_dark.png')) {
+            $path = Join-Path 'ui_flutter/test/golden' $name
+            $encoded = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path $path).Path))
+            Write-Output "FIND_GOLDEN_SHA $name $((Get-FileHash $path -Algorithm SHA256).Hash)"
+            for ($at = 0; $at -lt $encoded.Length; $at += 500) {
+              $len = [Math]::Min(500, $encoded.Length - $at)
+              Write-Output "FIND_GOLDEN_BYTES $name $at $($encoded.Substring($at, $len))"
+            }
+          }
