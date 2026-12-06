@@ -50,6 +50,18 @@ void main() {
     expect(w.fits.last, 0);
   });
 
+  testWidgets('a new answer scrolls back to its first result', (tester) async {
+    await pumpBar(tester, FakeEngine(files: manyFiles(30)));
+    await type(tester, 'report');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    final list = tester.widget<ListView>(find.byType(ListView));
+    expect(list.controller!.offset, greaterThan(0));
+
+    await type(tester, 'report pdf');
+    expect(list.controller!.offset, 0);
+  });
+
   testWidgets('slow Enter is cancelled by Escape', (tester) async {
     final engine = FakeEngine()..searchDelay = const Duration(milliseconds: 250);
     await pumpBar(tester, engine);

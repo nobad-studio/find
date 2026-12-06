@@ -51,7 +51,7 @@ class _BarWindowState extends State<BarWindow> {
   // every result the engine sends (no cut to the window's rows): the list scrolls
   late final FindController find = FindController(widget.engine, debounce: const Duration(milliseconds: 90));
   final scroll = SmoothScrollController(); // wheel notches glide
-  int _followed = -1;
+  (int, int)? _followed;
   final box = GhostTextController();
   late final SuggestController sug = SuggestController(widget.engine, channel: 'bar');
   final focus = FocusNode(debugLabel: 'bar box');
@@ -122,16 +122,25 @@ class _BarWindowState extends State<BarWindow> {
   String get note => _asked && need == null && find.answer.notes.isNotEmpty ? find.answer.notes.first : '';
   int get hintRows => need != null ? 2 : (note.isNotEmpty ? 1 : 0);
 
-  /// The result list's lines: a result's index, or -1 for the "Less sure" line before the first loose match.
-  List<int> get listItems {
-    final firstWeak = find.results.indexWhere((r) => r.weak);
-    return [
-      for (var i = 0; i < find.results.length; i++) ...[if (i == firstWeak && firstWeak > 0) -1, i],
-    ];
+  // The answer's rows are immutable. Cache the position of the optional separator
+  // instead of building an array of every row whenever the selection moves.
+  List<FileResult>? _layoutResults;
+  int _weakSeparator = -1;
+
+  int get weakSeparator {
+    final results = find.results;
+    if (!identical(_layoutResults, results)) {
+      _layoutResults = results;
+      final firstWeak = results.indexWhere((r) => r.weak);
+      _weakSeparator = firstWeak > 0 ? firstWeak : -1;
+    }
+    return _weakSeparator;
   }
 
+  int get resultRows => find.results.length + (weakSeparator < 0 ? 0 : 1);
+
   /// More lines than the window has room for: the list scrolls and the last line says how many there are.
-  bool get overflows => chipRows + hintRows + suggestionRows + actionRows + listItems.length > BarSize.maxRows;
+  bool get overflows => chipRows + hintRows + suggestionRows + actionRows + resultRows > BarSize.maxRows;
 
   /// Rows the window needs: chips, suggestions and results (and the count line), or one for "No match for …".
   int get rowsNeeded {
@@ -139,21 +148,22 @@ class _BarWindowState extends State<BarWindow> {
     final ns = suggestionRows;
     if (find.askedFor.isEmpty) return ns;
     if (find.results.isEmpty) return chipRows + hintRows + ns + (actionRows > 0 ? actionRows : 1);
-    final n = overflows ? BarSize.maxRows : chipRows + hintRows + ns + actionRows + listItems.length;
+    final n = overflows ? BarSize.maxRows : chipRows + hintRows + ns + actionRows + resultRows;
     return n < BarSize.previewRows ? BarSize.previewRows : n; // 0.9.5: room for the preview beside the list
   }
 
   /// ↑/↓ moved the selection: scroll the list so the selected row is in view (every row is BarSize.row tall).
   void _follow() {
-    if (find.selected == _followed) return;
-    _followed = find.selected;
+    final target = (find.serial, find.selected);
+    if (target == _followed) return;
+    _followed = target;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !scroll.hasClients) return;
-      final at = listItems.indexOf(find.selected);
-      if (at < 0) return;
+      if (!mounted || target != _followed || !scroll.hasClients || find.results.isEmpty) return;
+      final separator = weakSeparator;
+      final at = separator >= 0 && find.selected >= separator ? find.selected + 1 : find.selected;
       final row = BarSize.row.toDouble();
       final p = scroll.position;
-      final top = at * row - (at > 0 && listItems[at - 1] == -1 ? row : 0); // keep "Less sure" above its first row
+      final top = at * row - (separator >= 0 && at == separator + 1 ? row : 0); // keep "Less sure" above its first row
       if (top < p.pixels) {
         p.jumpTo(top.clamp(0, p.maxScrollExtent));
       } else if ((at + 1) * row > p.pixels + p.viewportDimension) {
@@ -493,7 +503,7 @@ class _BarWindowState extends State<BarWindow> {
                       if (rowsNeeded == 0) return const SizedBox.shrink();
                       final ns = suggestionRows;
                       final best = find.answer.hasGuess ? find.answer.best : null;
-                      final items = listItems;
+                      final separator = weakSeparator;
                       final row = BarSize.row.toDouble();
                       final sel = find.results.isEmpty ? null : find.current;
                       return Container(
@@ -560,10 +570,10 @@ class _BarWindowState extends State<BarWindow> {
                                         controller: scroll,
                                         padding: EdgeInsets.zero,
                                         itemExtent: row,
-                                        itemCount: items.length,
+                                        itemCount: resultRows,
                                         itemBuilder: (context, at) {
-                                          final i = items[at];
-                                          if (i < 0) return const _LessSure();
+                                          if (at == separator) return const _LessSure();
+                                          final i = separator >= 0 && at > separator ? at - 1 : at;
                                           final rowWidget = _Row(
                                             result: find.results[i],
                                             guess: i == 0 && best != null ? best.reason : null,

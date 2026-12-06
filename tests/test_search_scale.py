@@ -221,3 +221,33 @@ def test_common_short_names_use_word_prefixes(tmp_path, monkeypatch):
             monkeypatch.setattr(search, "FTS_PROBE", threshold)
             assert {r["name"] for r in search.search(s, word)["results"]} == expected
     s.close()
+
+
+def test_compact_name_index_preserves_results_and_updates(tmp_path):
+    folder = str(tmp_path / "Reports")
+    names = ("annual tax report.txt", "tax summary.txt", "travel budget.txt")
+    paths = [folder + "\\" + name for name in names]
+    s = Store(str(tmp_path / "i.db"), encrypt=False)
+    s.upsert_files([(path, name, folder, ".txt", "text", 10, 1.0, 1.0, 1)
+                    for path, name in zip(paths, names)])
+    with s.db:
+        s.db.execute("DROP TABLE names")
+        s.db.execute("CREATE VIRTUAL TABLE names USING fts5(name, dir, content='files', "
+                     "content_rowid='id', tokenize='trigram')")
+        s.db.execute("INSERT INTO names(names) VALUES('rebuild')")
+
+    def results():
+        return [search.search(s, q, filters=scope)["results"] for q, scope in [
+            ("tax", {}), ("annual tax report.txt", {}), ('"tax report"', {}),
+            ("budget", {"folder": folder}), ("budget", {"folder": str(tmp_path / "Other")}),
+        ]]
+
+    before = results()
+    assert before[0] and before[1] and before[3] and not before[4]
+    assert s.compact_name_index()
+    assert not s.compact_name_index()
+    assert results() == before
+    s.remove_paths([paths[0]])
+    s.upsert_files([(paths[1], "annual tax review.txt", folder, ".txt", "text", 10, 2.0, 1.0, 1)])
+    assert [r["name"] for r in search.search(s, "annual")["results"]] == ["annual tax review.txt"]
+    s.close()

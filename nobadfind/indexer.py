@@ -494,6 +494,11 @@ class Indexer:
             except Exception as e:
                 log(f"text index upgrade failed: {type(e).__name__}", "warn")
             try:
+                if self.store.compact_name_index():
+                    log("filename index rebuilt without unused directory trigrams")
+            except Exception as e:
+                log(f"filename index compaction failed: {type(e).__name__}", "warn")
+            try:
                 self._apply_new_rules()
             except Exception as e:
                 log(f"names-only clean-up failed: {type(e).__name__}", "warn")
