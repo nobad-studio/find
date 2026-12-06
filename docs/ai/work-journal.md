@@ -19,3 +19,10 @@ The built-in 39-query keyword evaluation produced the same recall@1 and recall@5
 | P2 | Measure document ranking with many matching chunks from the same long file. Compare a per-file candidate cap and a bounded reranker using English, Hindi, and mixed queries. | Track recall@5, nDCG@10, and p95 time to results on a whole-PC index. Include filename, content, model and photo queries. |
 
 Use [private vulnerability reporting](https://github.com/nobad-studio/find/security/advisories/new) for security findings. The current work is a source-based review.
+
+## 2026-12-06 — Distinct content results and Windows quick bar
+
+- Content search ranks each eligible file by its best matching chunk before applying the result limit. Repeated matches in a long document previously consumed candidate slots and hid other documents. A regression fixture covers that case. The common-prefix filename path now uses the same indexed word-prefix test as the rare-prefix path.
+- While a search is pending, repeated Enter presses open the selected result once. Escape, changing the query, or reopening the bar invalidates the pending activation. The bar reserves space for a file row when actions compete with results, moves surplus actions to the menu, exposes the folder on hover, and shows the matching excerpt before file details in a scrollable preview.
+- The 15 quick-bar widget tests passed on Linux. The search-scale suite passed its 14 portable tests. Its two encrypted-index tests require Windows. Keyword recall@1 and recall@5 on the existing 39-query Linux fixture were both 28/39, below the suite targets. Large-index query latency and Windows idle power still need measurements on representative hardware.
+- Android feasibility remains open. A first milestone would share the Flutter result and preview widgets, use the system folder picker to let users select accessible files, and test incremental indexing under Android background execution limits.

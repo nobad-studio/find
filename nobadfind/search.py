@@ -193,8 +193,13 @@ def _name_hits(store, q, limit):
         >= FTS_PROBE for t, m in probes)
     if common:
         # walk files shortest name first and stop at `limit` (each name tested; the filters too)
-        likes = [_like(t) for t in long_terms + short]
-        cond = " AND ".join("f.name LIKE ? ESCAPE '\\'" for _ in likes)
+        likes = [_like(t) for t in long_terms + ([] if use_words else short)]
+        predicates = ["f.name LIKE ? ESCAPE '\\'" for _ in likes]
+        if use_words:
+            # Test the indexed word prefix at this row, preserving boundaries and diacritics.
+            predicates.append("EXISTS (SELECT 1 FROM names_w WHERE rowid=f.id AND names_w MATCH ?)")
+            likes.append(pargs[-1])
+        cond = " AND ".join(predicates)
         rows = store.q(f"SELECT f.id FROM files f INDEXED BY files_namelen WHERE {cond}{where} "
                        "ORDER BY length(f.name), f.mtime DESC LIMIT ?", (*likes, *args, min(limit, WALK_LIMIT)))
         return [r[0] for r in rows]
@@ -325,20 +330,22 @@ def _text_hits(store, q, limit):
         groups = ["(" + " OR ".join(fts_quote(a) for a in alt) + ")" for alt in alts]
         match = (" OR " if "fts_or" in VARIANTS else " AND ").join(groups)
     where, args = _filters(q)
-    # Filter before the candidate cap. Otherwise better-scoring chunks outside the requested scope can fill it.
-    # bm25() can't sit inside GROUP BY, so keep each file's best eligible chunk below.
+    # SQLite returns bare columns from the row providing the single MIN aggregate.
+    # Keep the best chunk per file, then generate snippets only for the winning files.
     rows = store.q(
-        "SELECT c.file_id, bm25(text) AS score, snippet(text, 0, char(2), char(3), '…', 14), c.ord "
+        "WITH hits AS (SELECT c.file_id, min(text.rank) AS score, c.id, c.ord "
         "FROM text JOIN chunks c ON c.id = text.rowid JOIN files f ON f.id = c.file_id "
-        f"WHERE text MATCH ?{where} ORDER BY score LIMIT ?", (match, *args, limit * 5))
+        f"WHERE text MATCH ?{where} GROUP BY c.file_id ORDER BY score, c.file_id LIMIT ?) "
+        "SELECT hits.file_id, hits.score, snippet(text, 0, char(2), char(3), '…', 14), hits.ord "
+        "FROM hits CROSS JOIN text WHERE text.rowid = hits.id AND text MATCH ? ORDER BY hits.score, hits.file_id",
+        (match, *args, limit, match))
     order, snips, kept = [], {}, set()
     for fid, _score, snip, ord_ in rows:
-        if fid not in snips:
-            snips[fid] = snip
-            order.append(fid)
-            if ord_ == KEPT_ORD:
-                kept.add(fid)
-    return order[:limit], snips, kept
+        snips[fid] = snip
+        order.append(fid)
+        if ord_ == KEPT_ORD:
+            kept.add(fid)
+    return order, snips, kept
 
 
 def _meaning_hits(store, q, embedder, vindex, limit):

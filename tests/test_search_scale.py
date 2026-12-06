@@ -201,3 +201,23 @@ def test_the_pipe_checks_the_channel():
     bad = protocol.handle_line(json.dumps({"jsonrpc": "2.0", "id": 2, "method": "search",
                                            "params": {"text": "x", "channel": "../../x"}}), m, Conn())
     assert "result" in ok and seen == ["home"] and bad["error"]["code"] == -32602
+
+def test_distinct_files_survive_repeated_matching_chunks(tmp_path):
+    s = _store(tmp_path, ["a.txt", "b.txt"])
+    ids = dict(s.q("SELECT name, id FROM files"))
+    s.set_text(ids["a.txt"], 1.0, ["orchid"] * 1501)
+    s.set_text(ids["b.txt"], 1.0, ["orchid " + "background " * 100])
+    results = search.search(s, "orchid")["results"]
+    assert [r["name"] for r in results] == ["a.txt", "b.txt"]
+    assert all("orchid" in r["snippet"] for r in results)
+    s.close()
+
+
+def test_common_short_names_use_word_prefixes(tmp_path, monkeypatch):
+    s = _store(tmp_path, ["status.txt", "tax.txt", "taxi.txt", "école.txt", "écoles.txt"])
+    s.upgrade_name_index()
+    for word, expected in [("ta", {"tax.txt", "taxi.txt"}), ("ec", {"école.txt", "écoles.txt"})]:
+        for threshold in (2, 20000):
+            monkeypatch.setattr(search, "FTS_PROBE", threshold)
+            assert {r["name"] for r in search.search(s, word)["results"]} == expected
+    s.close()

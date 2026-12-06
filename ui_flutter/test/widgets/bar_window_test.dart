@@ -50,6 +50,39 @@ void main() {
     expect(w.fits.last, 0);
   });
 
+  testWidgets('slow Enter is cancelled by Escape', (tester) async {
+    final engine = FakeEngine()..searchDelay = const Duration(milliseconds: 250);
+    await pumpBar(tester, engine);
+    await tester.enterText(find.byType(TextField), 'tax');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(engine.opened, isEmpty);
+  });
+
+  testWidgets('repeated Enter during a lookup opens once', (tester) async {
+    final engine = FakeEngine()..searchDelay = const Duration(milliseconds: 250);
+    await pumpBar(tester, engine);
+    await tester.enterText(find.byType(TextField), 'tax');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(engine.opened, hasLength(1));
+  });
+
+  testWidgets('crowded bar reserves a visible file row', (tester) async {
+    final engine = FakeEngine(files: manyFiles(30))
+      ..searchNeeds = const [SearchNeed(model: 'photo', state: 'off', text: 'Photo search is off')]
+      ..searchActions = [
+        for (var i = 0; i < 4; i++) SearchAction(id: 'set:$i', kind: 'setting', title: 'Action $i', subtitle: ''),
+      ];
+    await pumpBar(tester, engine);
+    await type(tester, 'report pdf');
+    expect(tester.getSize(find.byType(ListView)).height, greaterThanOrEqualTo(BarSize.row - 1));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('no match is one row', (tester) async {
     final engine = FakeEngine();
     final w = await pumpBar(tester, engine, rows: 1);
