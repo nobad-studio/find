@@ -75,3 +75,8 @@ Settings → Models & languages → Model storage now offers **Clean up unfinish
 - The details pane offers an optional description when the selected photo is a weak visual match. The result menu lets the user describe any selected photo. Saving and removing use the existing kept-description RPC and encrypted index. User corrections become searchable immediately by text and can be embedded by the existing indexing worker.
 - “Photos of me” and “photos of only me” use saved descriptions as the source of identity and apply the active file filters. OCR, filenames and visual similarity do not assign personal identity. The feature does not retrain model weights or create face profiles.
 - Browser-scoped queries recognize phrases such as “the page I was reading,” “I had open,” and “Edge browsing history.” They search the same opt-in index.
+
+## Shortcut query priority and popup shape
+
+- Search calls run on a dedicated RPC pool, separate from autocomplete, preview and general requests. Both windows still use the same query parsing, filters, search channels and ranking. A Windows named-pipe regression test holds all four general workers on thumbnails and verifies that a shortcut search answers before those workers are released.
+- The shortcut uses one rounded surface for the search field, results and preview. Its Flutter clip follows the radius of the native popup. The input shares the outer surface, with no inset fill or border.
