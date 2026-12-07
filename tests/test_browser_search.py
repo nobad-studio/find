@@ -505,6 +505,8 @@ def test_browser_source_phrases_are_scoped_to_indexed_profiles(tmp_path):
         ("python pdf in Google Chrome", "Chrome"),
         ("sites I visited in Chrome last 2 days", "Chrome"),
         ("Microsoft Edge history for github", "Edge"),
+        ("the page I was reading about github in Edge browsing history", "Edge"),
+        ("github in Chrome browser", "Chrome"),
     ]:
         answer = a.search(words)
         assert answer["results"], words

@@ -368,6 +368,8 @@ def _token_hits(store, token, q, limit, clock=None, cancelled=None):
 def _text_hits(store, q, limit):
     """(file ids best first, {file id: snippet}, {file ids whose best chunk is the user's kept description})."""
     words = [t for t in q.terms if len(t) >= 2] + q.phrases
+    if q.personal_photo:
+        words = [q.personal_photo, *words]
     if not words:
         return [], {}, set()
     match = " AND ".join(fts_quote(w) for w in words)
@@ -376,6 +378,9 @@ def _text_hits(store, q, limit):
         groups = ["(" + " OR ".join(fts_quote(a) for a in alt) + ")" for alt in alts]
         match = (" OR " if "fts_or" in VARIANTS else " AND ").join(groups)
     where, args = _filters(q)
+    if q.personal_photo:
+        where += " AND c.ord = ?"
+        args.append(KEPT_ORD)
     # SQLite returns bare columns from the row providing the single MIN aggregate.
     # Keep the best chunk per file, then generate snippets only for the winning files.
     rows = store.q(
@@ -697,6 +702,8 @@ class Cancelled(Exception):
 def _asks(q):
     """What the question wants beyond names and words: what is in a photo (a description with a picture kind),
     or what a file is about (a description at all). Api.search turns it into `needs`."""
+    if q.personal_photo:
+        return {"photo": False, "meaning": False}
     words = (q.meaning or "").split()
     described = bool(words)
     # a description, not a file name: "lease.pdf" or "budget" alone are looked up, not described
@@ -787,7 +794,7 @@ def _search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=
     q = parse(text, now=dt.datetime.fromtimestamp(now), labels=[d.get("label") or "" for d in drives], is_dir=is_dir,
               times=infer_time, romanized=romanized, find_folder=finder, soft_kinds=soft, browser_words=bool(allowed))
     _keep_named(store, q)
-    time_from_text = q.when if q.t0 is not None and not q.browser_source else ""
+    time_from_text = q.when if q.t0 is not None and not (q.browser_source or q.personal_photo) else ""
     q.drives = drives
     if len(q.place) == 2 and q.place[1] == ":":
         # "on d drive" with nothing from D: in the index: answer at once instead of scanning for it (a drive letter
@@ -806,17 +813,18 @@ def _search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=
     apply_filters(q, filters, now)
     bsearch.apply_filters(q, filters, now)
     files = not q.browser                       # a browser-only question (the Browser filter, "history ..."): no files
+    match_files = files and not q.personal_photo
     lists = []
     w_name, w_text, w_meaning = W_NAME, W_TEXT, W_MEANING
     if "rrf_equal" in VARIANTS:
         w_name = w_text = w_meaning = 1.0
     if "meaning_up" in VARIANTS:
         w_meaning = 1.6
-    names = _name_hits(store, q, 300) if files else []
+    names = _name_hits(store, q, 300) if match_files else []
     lists.append((w_name, names))
     texts, snippets, kept = _text_hits(store, q, 300) if files else ([], {}, set())
     exact = []
-    if files and token:
+    if match_files and token:
         where, params = _filters(q)
         key = (token, where, tuple(params))  # a fallback may change which files are eligible
         if token_memo is not None and key in token_memo:
@@ -834,13 +842,13 @@ def _search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=
                            "looked at yet. Add a folder to narrow it.")
     exact_tokens = set(exact)                   # found by the exact token inside any text (not only the kept one)
     lists.append((w_text, texts))
-    meaning, best = _meaning_hits(store, q, embedder, vindex, 150) if files else ([], {})
+    meaning, best = _meaning_hits(store, q, embedder, vindex, 150) if match_files else ([], {})
     if photo_v2() and meaning and photo_text is not None and pindex is not None and getattr(pindex, "n", 0):
         # only when the photo channel can find those photos itself (without a photo model, OCR is all there is)
         meaning = _drop_loose_photo_text(store, meaning, best)
     lists.append((w_meaning, meaning))
     # photo channels never apply to browser items: they only ever list files, and a browser-only question asks none
-    photos, pbest = _photo_hits(store, q, photo_text, pindex, 100) if files else ([], {})
+    photos, pbest = _photo_hits(store, q, photo_text, pindex, 100) if match_files else ([], {})
     if photos and photo_admission():
         photos = _admit_photos(q, photos, pbest, set(names) | set(texts) | set(meaning))
     # asking for photos ("beach photos", the Images filter): what's in the picture counts most
@@ -848,7 +856,7 @@ def _search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=
     # a photo identity rebuilt beside the searched one (indexer._load_photo): its partial set is searched with its
     # own model, scores, "sure" rule and admission, then joined with the searched set's list by rank only
     nphotos, nbest = [], {}
-    if photo_next is not None and files:
+    if photo_next is not None and match_files:
         nphotos, nbest = _photo_hits(store, q, photo_next[0], photo_next[1], 100, table="pvecs_next")
         if nphotos and photo_admission():
             nphotos = _admit_photos(q, nphotos, nbest, set(names) | set(texts) | set(meaning))
@@ -858,7 +866,7 @@ def _search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=
     # a file named exactly what was typed wins, even when part of it read as a filter ("invoices 2023" is a name,
     # not invoices from 2023)
     exact = []
-    if files and (q.has_filters() or q.dropped):
+    if match_files and (q.has_filters() or q.dropped):
         exact_query = q
         if time_from_text:
             exact_query = replace(q, t0=None, t1=None)
@@ -868,7 +876,7 @@ def _search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=
         lists.append((W_EXACT, exact))
         names = exact + [n for n in names if n not in exact]
     close = []
-    if files and not names and not texts and not token and not (time_from_text or q.soft):
+    if match_files and not names and not texts and not token and not (time_from_text or q.soft):
         close = _close_names(store, q)
         if close:
             lists.append((w_meaning, close))
@@ -883,7 +891,7 @@ def _search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=
             score[fid] = score.get(fid, 0.0) + w / (RRF_K + rank + 1)
 
     listing = False
-    if not score and not q.terms and not q.phrases and q.has_filters():
+    if not score and not q.personal_photo and not q.terms and not q.phrases and q.has_filters():
         # only filters ("list all pdf here"): every matching file, in the chosen order
         listing, limit = True, LIST_LIMIT
         if files:

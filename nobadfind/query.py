@@ -47,8 +47,8 @@ SOFT_KINDS = {"letter", "essay", "book", "clip", "deck", "program", "source", "s
 # 1.2.0 (browser spec §4): words that ask for the browsers' items, read only while browser data is on
 # (parse(browser_words=True)). Soft like SOFT_KINDS: when no browser item matches, search reads them as words.
 BROWSER_WORDS = [(r"\bsaved (?:logins?|passwords?)\b", "login"), (r"\b(?:passwords?|logins?) for\b", "login"),
-                 (r"\bbookmark(?:s|ed)?\b", "bookmark"), (r"\b(?:browser |browsing |web )?history\b", "history"),
-                 (r"\b(?:pages?|sites?|websites?|links?) (?:i |we )?(?:visited|opened|looked at)\b", "history"),
+                 (r"\bbookmark(?:s|ed)?\b", "bookmark"), (r"\b(?:browser |browsing |web |search )?history\b", "history"),
+                 (r"\b(?:pages?|sites?|websites?|links?) (?:i |we )?(?:visited|opened|looked at|read|browsed|was reading|had open)\b", "history"),
                  (r"\b(?:browsing activity|recent visits|visited)\b", "history")]
 
 # The user's own folders: "in my downloads", "download folder pdf", "on the desktop", "in documents folder"
@@ -110,6 +110,7 @@ class Query:
     # the Browser filter; files are left out then
     browser: set = field(default_factory=set)
     browser_source: str = ""
+    personal_photo: str = ""
 
     @property
     def text(self):
@@ -531,6 +532,14 @@ def parse(text, now=None, labels=(), is_dir=None, times=True, romanized=False, f
                 q.soft.append(m.group(0).strip())
                 q.cuts.append(("browser:" + kind, m.group(0).strip()))
                 low = low[:m.start()] + " " + low[m.end():]
+
+    personal = re.search(
+        r"\b(?:photos?|pictures?|images?|pics?) (?:of|with|showing|where (?:it is|it's)) (?:(only|just) )?(?:me|myself)\b", low)
+    if personal and not q.browser:
+        q.kinds.add("image")
+        q.personal_photo = "only me" if personal.group(1) else "me"
+        q.cuts.append(("kind:image", personal.group()))
+        low = low[:personal.start()] + " " + low[personal.end():]
 
     # apps, kinds and extensions
     for phrase, joined in APP_PHRASES.items():
