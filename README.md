@@ -41,7 +41,10 @@ they're about, and tells you why each result matched.
 - **Your browsers (optional, 1.2, off by default).** Turn on Settings → Privacy → Browsers → Search my browsers and
   your Chrome, Edge, Brave, Vivaldi, Opera and Firefox history, bookmarks and downloads (and, if you choose, the site
   and user name of saved logins, never passwords) show up as results, with a Browser filter (History with dates,
-  Bookmarks, Saved logins, Downloads). A **Settings & apps** filter shows only settings pages and apps.
+  Bookmarks, Saved logins, Downloads). Local files come first, followed by labeled browser matches.
+  A **Settings & apps** filter shows only settings pages and apps.
+- **Close spellings.** Both search windows can surface similar filenames and installed apps when you mistype a name.
+  Filename matches respect the active file filters and typed extension.
 - **USB, external and network drives** (optional). Indexed while plugged in; when you unplug one, its files
   stay findable and are marked "not connected".
 - **Always current.** Folder-change notifications put new, changed and deleted files in the index within seconds.
@@ -62,7 +65,7 @@ they're about, and tells you why each result matched.
   Closing the window (or Esc) stops indexing and every worker; one small idle process stays so the hotkey works.
   **Settings → Performance → Keep indexing in the background** keeps indexing after closing; **Settings → About →
   Quit** stops it completely.
-- **Quick find bar** on **Ctrl+Shift+Space** by default. The floating bar scrolls through the results and previews the selected file.
+- **Quick find bar** on **Ctrl+Shift+Space** by default. The rounded floating bar scrolls through the results and previews the selected file. Its compact preview can show a thumbnail alongside a matching excerpt.
   **Alt+F** opens the same filters as the main window. Enter opens a result, Ctrl+Enter shows it in its folder,
   and Alt+Enter sends the query and filters to the full window. Esc dismisses the bar after closing suggestions or filters.
 - **Three looks (1.2):** Classic, Minimal ice and Nocturne (Settings → General → Theme style), all see-through over

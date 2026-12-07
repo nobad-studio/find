@@ -1,5 +1,18 @@
 # NOBAD Find changelog
 
+## 1.3.2 · 2026-12-07
+
+### Fixed
+
+- Rounded the outer Windows shortcut popup, including the acrylic background.
+- Restored thumbnails in the compact shortcut preview, even when a matching excerpt is present.
+- Search can surface close filename and installed-app spellings while keeping the typed query. Filename matches respect the search filters and typed extension.
+
+### Changed
+
+- Both search windows show local files first and label matches from optional browser data.
+- Search results appear as soon as the engine replies. Both windows use a shorter typing delay, reuse app spelling comparisons within each search, and skip folder lookups for unrelated autocomplete queries.
+
 ## 1.3.1 · 2026-12-06
 
 ### Added
