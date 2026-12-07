@@ -69,3 +69,9 @@ Settings → Models & languages → Model storage now offers **Clean up unfinish
 | P2 | Add browser and profile filters with counts sourced from the existing index. Distinguish a browser that has no indexed rows from one that has no matches. | Test consent off, a removed profile, multiple profiles, and an incomplete import. |
 | P2 | Measure browser-history ranking on large profiles and deduplicate repeated URLs within the same profile where it improves navigation. | Measure top-result quality and p95 latency with history, bookmarks, and downloads enabled. |
 | P2 | Extend the alias evaluation with ordinary filenames, mixed-language queries, and ambiguous words such as Edge and Opera. | Keep separate measures for intended browser scopes and false scope matches. |
+
+## 2026-12-07 — Photo search feedback and browser history phrasing
+
+- The details pane offers an optional description when the selected photo is a weak visual match. The result menu lets the user describe any selected photo. Saving and removing use the existing kept-description RPC and encrypted index. User corrections become searchable immediately by text and can be embedded by the existing indexing worker.
+- “Photos of me” and “photos of only me” use saved descriptions as the source of identity and apply the active file filters. OCR, filenames and visual similarity do not assign personal identity. The feature does not retrain model weights or create face profiles.
+- Browser-scoped queries recognize phrases such as “the page I was reading,” “I had open,” and “Edge browsing history.” They search the same opt-in index.

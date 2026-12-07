@@ -39,10 +39,10 @@ _SOURCE_NAMES.update({"google chrome": "Chrome", "crome": "Chrome", "microsoft e
                       "brave browser": "Brave", "mozilla firefox": "Firefox", "fire fox": "Firefox"})
 _SOURCE_NAMES.update({"browser": "Browser", "browsers": "Browser", "web browser": "Browser"})
 _SOURCE = "|".join(re.escape(p) for p in sorted(_SOURCE_NAMES, key=len, reverse=True))
-_SOURCE_END = r"(?=\s*$|[,.!?]|\s+(?:history|bookmarks?|downloads?|saved|last|past|this|today|yesterday|recently|from|since|on|during|for)\b)"
+_SOURCE_END = r"(?=\s*$|[,.!?]|\s+(?:(?:browsing |search )?history|bookmarks?|downloads?|saved|last|past|this|today|yesterday|recently|from|since|on|during|for)\b)"
 _SOURCE_CUE = re.compile(
-    r"\b(?:in|from|on|using|via|inside) (?:my |the )?(?P<scoped>" + _SOURCE + r")\b" + _SOURCE_END +
-    r"|\b(?P<named>" + _SOURCE + r")(?= (?:history|bookmarks?|downloads?)\b)")
+    r"\b(?:in|from|on|using|via|inside) (?:my |the )?(?P<scoped>" + _SOURCE + r")\b(?: browser)?" + _SOURCE_END +
+    r"|\b(?P<named>" + _SOURCE + r")(?= (?:(?:browsing |search )?history|bookmarks?|downloads?)\b)")
 
 
 def take_source(text):

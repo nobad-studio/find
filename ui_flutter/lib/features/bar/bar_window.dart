@@ -355,7 +355,7 @@ class _BarWindowState extends State<BarWindow> {
       ResultAction.copyPath => await find.copySelected(),
       ResultAction.copyName => await find.copyNameSelected(),
       ResultAction.forget => await _forget(),
-      ResultAction.details => false,
+      ResultAction.details || ResultAction.describePhoto => false,
     };
     if (ok && (a == ResultAction.open || a == ResultAction.openWith || a == ResultAction.reveal)) hide();
     if (mounted) setState(() {});
