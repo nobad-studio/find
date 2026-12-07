@@ -48,3 +48,9 @@ Settings → Models & languages → Model storage now offers **Clean up unfinish
 - The shortcut bar uses the main window's search filters and progress ring. Open Filters with Alt+F. Filter-only searches work in the bar, and Alt+Enter carries the query and filters into the main window, including when it starts cold.
 - The field follows the theme's rounded controls. Search progress has the same delay and reduced-motion behavior as the main window. Enter reuses an outstanding search for the same input, obsolete replies are ignored as soon as the input changes, and a brief pause before thumbnails avoids requesting them for rows passed in quick succession.
 - A synthetic 120,000-file Linux test preserved the ordered filename candidates. Building a common prefix's matching file IDs once reduced median candidate selection from 929 ms to 14 ms for `re`, from 1,462 ms to 9 ms for `bu`, and from 16.7 s to 15 ms for `re bu`. These timings isolate filename candidate selection on a corpus deliberately rich in those prefixes.
+
+## 2026-12-06 — Local-first search and compact previews
+
+- The shortcut popup clips its native acrylic surface at the current DPI. The five-row preview requests thumbnails for supported files even when an excerpt is available. Both search windows display results immediately after the answer arrives.
+- Local files precede matches from opted-in browser data. Browser matches carry a source explanation. A bounded filename spelling fallback uses the existing indexes and honors file filters and typed extensions. A close installed-app name can appear without a launch verb.
+- On Linux with 300 synthetic installed apps, 17 warm repetitions of launcher matching reduced median times from 11.53 to 4.07 ms for “quarterly”, 9.57 to 6.18 ms for “report”, and 10.93 to 3.86 ms for “bluetooth”. These measurements cover one stage used by both search windows. The shared typing delay is now 40 ms.

@@ -5,6 +5,7 @@ Snippets mark matches with \\x02 ... \\x03; the UI escapes the text first and on
 """
 import datetime as dt
 import os
+import re
 import time
 from dataclasses import replace
 
@@ -208,6 +209,50 @@ def _name_hits(store, q, limit):
     rows = store.q(f"SELECT f.id FROM files f WHERE {' AND '.join(parts)}{where} "
                    "ORDER BY length(f.name), f.mtime DESC LIMIT ?", (*pargs, *args, limit))
     return [r[0] for r in rows]
+
+
+def _close_names(store, q):
+    """Bounded, indexed fallback for a misspelled word in a filename. Keep explicit filters."""
+    from .launcher import _osa
+    if q.phrases or not 1 <= len(q.terms) <= 4:
+        return []
+    stem, ext = os.path.splitext(" ".join(q.terms).casefold())
+    terms = re.findall(r"[^\W_]+", stem)
+    if not terms or any(not w.isalpha() or len(w) > 40 for w in terms):
+        return []
+    term = max(terms, key=len)
+    if len(term) < 4:
+        return []
+    where, args = _filters(q)
+    probes = [("names", "name:" + fts_quote(piece)) for piece in
+              dict.fromkeys((term[:3], term[-3:], term[len(term) // 2 - 1:len(term) // 2 + 2]))]
+    if store.name_index_ready():
+        probes.append(("names_w", fts_quote(term[:2]) + "*"))
+    found = {}
+    for table, match in probes:
+        # Cap each posting list before joining. A common fragment cannot trigger a whole-index scan.
+        rows = store.q(f"SELECT f.id, f.name FROM (SELECT rowid FROM {table} WHERE {table} MATCH ? "
+                       f"LIMIT 96) hits JOIN files f ON f.id=hits.rowid WHERE 1=1{where}", (match, *args))
+        for fid, name in rows:
+            if fid in found:
+                continue
+            basename, suffix = os.path.splitext(name.casefold())
+            found[fid] = None
+            if ext and suffix != ext:
+                continue
+            words = re.findall(r"[^\W_]+", basename)
+            distance = 0
+            for typed in terms:
+                if typed in words:
+                    continue
+                cap = 0 if len(typed) < 4 else 1 if len(typed) < 8 else 2
+                edits = min((_osa(typed, w, cap) for w in words), default=cap + 1)
+                if edits > cap:
+                    break
+                distance += edits
+            else:
+                found[fid] = (distance, len(name), fid)
+    return [row[2] for row in sorted(row for row in found.values() if row is not None)[:8]]
 
 
 W_EXACT = 3.0            # an exact name outranks any one list's best (3/61 against 1.8/61 at most)
@@ -822,6 +867,11 @@ def _search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=
     if exact:
         lists.append((W_EXACT, exact))
         names = exact + [n for n in names if n not in exact]
+    close = []
+    if files and not names and not texts and not token and not (time_from_text or q.soft):
+        close = _close_names(store, q)
+        if close:
+            lists.append((w_meaning, close))
     # 1.2.0: browser items through the same name and text channels (browsersearch.py), with the same weights
     bnames, btexts = bsearch.hits(store, q, allowed) if allowed else ([], [])
     if bnames or btexts:
@@ -844,7 +894,7 @@ def _search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=
             ids = bsearch.listing(store, q, allowed, limit + 1) if allowed else []
         score = {fid: 1.0 / (i + 1) for i, fid in enumerate(ids)}
 
-    ranked = sorted(score, key=score.get, reverse=True)
+    ranked = sorted(score, key=lambda fid: (fid < 0, -score[fid]))
     meaning_on = bool(meaning or photos or nphotos or (embedder and vindex and q.text.strip()) or
                       (photo_text and pindex is not None and getattr(pindex, "n", 0) and q.meaning))
     chips = parts(q, meaning_on=meaning_on)
@@ -865,7 +915,7 @@ def _search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=
     if q.sort and not listing:                          # matches first, then the order asked for
         key = {"newest": lambda f: -(info[f][6] or 0), "oldest": lambda f: info[f][6] or 0,
                "largest": lambda f: -(info[f][5] or 0), "name": lambda f: info[f][2].lower()}[q.sort]
-        pool = sorted((f for f in pool if f in info), key=key)
+        pool = sorted((f for f in pool if f in info), key=lambda f: (f < 0, key(f)))
     more = len(pool) > limit
     top = pool[:limit]
     name_set, text_set = set(names) | set(bnames), set(texts) | set(btexts)
@@ -891,7 +941,7 @@ def _search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=
             out.append(bsearch.result(row, bsearch.why(row, fid in name_set, fid in text_set, q.t0 is not None, ago),
                                       ago))
             continue
-        why = []
+        why = ["similar spelling"] if fid in close else []
         if fid in name_set:
             why.append("name matches")
         # the user's kept description (talk about a photo) is said apart from the photo's own text and its look
@@ -925,10 +975,13 @@ def _search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=
         out.append({"id": fid, "path": r[1], "name": r[2], "dir": r[3], "kind": r[4], "size": r[5], "mtime": r[6],
                     "ago": _ago(r[6], now) if r[6] else "", "why": why, "snippet": snippet, "weak": not strong})
     if not q.sort and not listing and "noweak" not in VARIANTS:     # sure results first, the less sure after
-        out.sort(key=lambda x: x["weak"])
+        out.sort(key=lambda x: (x["id"] < 0, x["weak"]))
     # the best guess (understand.best_guess): one result the engine is sure of, shown first; None when unsure
     # photo scores of one identity only (the searched one; the rebuilt one when the searched one found none)
-    guess = best_guess(q, out, score, pbest or nbest, listing=listing) if "noguess" not in VARIANTS else None
+    local = [row for row in out if row["id"] > 0]
+    if files and (bnames or btexts):
+        q.notes.append("Browser matches come from your saved browser data. Use the Browser filter to see them separately.")
+    guess = best_guess(q, local or out, score, pbest or nbest, listing=listing) if "noguess" not in VARIANTS else None
     best = None
     if guess:
         gid, reason = guess

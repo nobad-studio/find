@@ -224,7 +224,7 @@ def correct(ws, known=()):
     return out
 
 
-def _score(qwords, title, extra):
+def _score(qwords, title, extra, ratios):
     """0..1: how well the question's words fit an entry (its title counts most)."""
     if not qwords:
         return 0.0
@@ -239,7 +239,13 @@ def _score(qwords, title, extra):
             if len(q) >= 3 and w.startswith(q):
                 best = max(best, 0.85)
             elif len(q) >= 4 and len(w) >= 4:
-                r = difflib.SequenceMatcher(None, q, w).ratio()
+                # Maximum possible ratio, even if every letter of the shorter word matches.
+                if 2 * min(len(q), len(w)) < 0.8 * (len(q) + len(w)):
+                    continue
+                pair = (q, w)
+                if pair not in ratios:
+                    ratios[pair] = difflib.SequenceMatcher(None, q, w).ratio()
+                r = ratios[pair]
                 if r >= 0.8:
                     best = max(best, r * 0.9)            # "blutooth" -> bluetooth
         total += best
@@ -432,8 +438,9 @@ class Launcher:
         def exact(title):
             return 0.6 if named and named == " ".join(words(title)) else 0.0
         out = []
+        ratios = {}
         for sid, title, target, extra in SETTINGS:
-            s = _score(w, title, extra) + exact(title)
+            s = _score(w, title, extra, ratios) + exact(title)
             if s >= (0.6 if launch else 0.8):
                 kind = "tool" if target.startswith("tool:") else "setting"
                 sub = "Windows Settings" if target.startswith("ms-settings:") else \
@@ -452,7 +459,10 @@ class Launcher:
                 out.append((s + (0.05 if launch else 0), {"id": item["id"], "kind": "setting", "title": item["title"],
                                                            "subtitle": sub}))
         for a in apps:
-            s = _score(w, a["name"], a.get("publisher", "")) + exact(a["name"])
+            s = _score(w, a["name"], a.get("publisher", ""), ratios) + exact(a["name"])
+            if s < 0.9 and len(w) == 1 and 4 <= len(w[0]) <= 40:
+                if any(_osa(w[0], part, 1) <= 1 for part in words(a["name"])):
+                    s = 0.92
             if a["name"].lower().startswith("uninstall") and len(w) < 2:
                 s -= 0.4                                # "uninstall" alone: the Installed apps page, not an uninstaller
             if s >= (0.65 if launch else 0.9):

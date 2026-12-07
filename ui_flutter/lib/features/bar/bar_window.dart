@@ -147,6 +147,7 @@ class _BarWindowState extends State<BarWindow> {
   // instead of building an array of every row whenever the selection moves.
   List<FileResult>? _layoutResults;
   int _weakSeparator = -1;
+  int _browserRow = -1;
 
   int get weakSeparator {
     final results = find.results;
@@ -154,11 +155,12 @@ class _BarWindowState extends State<BarWindow> {
       _layoutResults = results;
       final firstWeak = results.indexWhere((r) => r.weak);
       _weakSeparator = firstWeak > 0 ? firstWeak : -1;
+      _browserRow = results.indexWhere((r) => r.isBrowser);
     }
     return _weakSeparator;
   }
 
-  int get resultRows => find.results.length + (weakSeparator < 0 ? 0 : 1);
+  int get resultRows => find.results.length + (weakSeparator < 0 ? 0 : 1) + (_browserRow < 0 ? 0 : 1);
 
   /// More lines than the window has room for: the list scrolls and the last line says how many there are.
   bool get overflows => filterRows + chipRows + hintRows + suggestionRows + actionRows + resultRows > BarSize.maxRows;
@@ -182,7 +184,9 @@ class _BarWindowState extends State<BarWindow> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || target != _followed || !scroll.hasClients || find.results.isEmpty) return;
       final separator = weakSeparator;
-      final at = separator >= 0 && find.selected >= separator ? find.selected + 1 : find.selected;
+      final at = find.selected +
+          (separator >= 0 && find.selected >= separator ? 1 : 0) +
+          (_browserRow >= 0 && find.selected >= _browserRow ? 1 : 0);
       final row = BarSize.row.toDouble();
       final p = scroll.position;
       final top = at * row - (separator >= 0 && at == separator + 1 ? row : 0); // keep "Less sure" above its first row
@@ -513,9 +517,7 @@ class _BarWindowState extends State<BarWindow> {
     // a frosted pill: Windows' Acrylic behind the window does the blur; the glass adds the tint and the rim
     return Glass(
       level: GlassLevel.panel,
-      // the bar's own window has Windows 11's round corners (8 px): the glass follows them, so no square box shows
-      // around a rounder pill
-      radius: NbRadius.window,
+      radius: BarSize.field / 2,
       fill: c.glass ? c.canvas : c.surface, // 0.9.5: the main window's see-through tint, not the denser panel
       child: MenuAnchor(
         controller: _menu,
@@ -650,8 +652,10 @@ class _BarWindowState extends State<BarWindow> {
                                         itemExtent: row,
                                         itemCount: resultRows,
                                         itemBuilder: (context, at) {
-                                          if (at == separator) return const _LessSure();
-                                          final i = separator >= 0 && at > separator ? at - 1 : at;
+                                          if (at == separator) return const _GroupLine('Less sure');
+                                          final pos = separator >= 0 && at > separator ? at - 1 : at;
+                                          if (pos == _browserRow) return const _GroupLine('Browser matches');
+                                          final i = _browserRow >= 0 && pos > _browserRow ? pos - 1 : pos;
                                           final rowWidget = _Row(
                                             result: find.results[i],
                                             guess: i == 0 && best != null ? best.reason : null,
@@ -665,15 +669,7 @@ class _BarWindowState extends State<BarWindow> {
                                               _act(reveal: reveal);
                                             },
                                           );
-                                          // the first rows of a new answer come in as a short cascade
-                                          return at >= BarSize.maxRows
-                                              ? rowWidget
-                                              : Appear(
-                                                  key: ValueKey((find.revealSerial, find.results[i].id)),
-                                                  delay: Appear.stagger(at),
-                                                  lift: 3,
-                                                  child: rowWidget,
-                                                );
+                                          return rowWidget;
                                         },
                                       ),
                                     ),
@@ -937,7 +933,7 @@ class _RowState extends State<_Row> {
                       SizedBox(
                         width: 40,
                         child: Text(
-                          kindTag(widget.result.kind),
+                          widget.result.isBrowser ? 'WEB' : kindTag(widget.result.kind),
                           style: NbType.data(9.5, c.smoke ? c.muted : c.orange, weight: FontWeight.w700),
                         ),
                       ),
@@ -987,8 +983,9 @@ class _RowState extends State<_Row> {
 }
 
 /// The bar's "Less sure" line, one row tall (the main window's LessSure, fitted to the bar).
-class _LessSure extends StatelessWidget {
-  const _LessSure();
+class _GroupLine extends StatelessWidget {
+  const _GroupLine(this.label);
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -1149,13 +1146,13 @@ class BarPreview extends StatelessWidget {
                   key: ValueKey(r.id),
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (r.hasThumb && r.snippet.isEmpty && box.maxHeight >= 230) ...[
+                    if (r.hasThumb) ...[
                       Center(
                         child: ResultThumb(
                           engine: engine,
                           result: r,
-                          size: 132,
-                          loadDelay: const Duration(milliseconds: 160),
+                          size: box.maxHeight >= 230 ? 132 : 76,
+                          loadDelay: const Duration(milliseconds: 65),
                         ),
                       ),
                       const SizedBox(height: 10),

@@ -147,7 +147,9 @@ def suggest(store, text, history_on=True, limit=8, bases=(), drives=(), now=None
             items.append({"text": q, "kind": "history", "label": q, "detail": ""})
     if text.strip():
         try:
-            folders = place_folders(store, list(bases)) if bases else []
+            # Every suggested folder phrase starts with "in ". Only those prefixes need a directory lookup.
+            folder_prefix = "in" in text.lower().split(" ")[-3:] and not text.endswith(" ")
+            folders = place_folders(store, list(bases)) if bases and folder_prefix else []
         except Exception:                       # a folder list that can't be read: phrases still work
             folders = []
         folders = [f for f in folders if f.lower() not in FOLDER_LABELS]

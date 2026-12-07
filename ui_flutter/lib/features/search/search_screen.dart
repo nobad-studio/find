@@ -1089,6 +1089,7 @@ class _Results extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
             child: CategoryChips(tiles: tiles!, current: s.find.filters, onTile: s.find.setFilters),
           );
+    final firstBrowser = rows.indexWhere((r) => r.isBrowser);
     final firstWeak = rows.indexWhere((r) => r.weak);
     final divider = firstWeak > 0;
     if (cards) {
@@ -1105,18 +1106,14 @@ class _Results extends StatelessWidget {
             crossAxisSpacing: 12,
           ),
           itemCount: rows.length,
-          itemBuilder: (context, i) => Appear(
-            key: ValueKey((s.find.revealSerial, rows[i].id)),
-            delay: Appear.stagger(i),
-            child: ResultCard(
-              key: rowKey(rows[i].id),
-              engine: s.engine,
-              result: rows[i],
-              selected: i == s.find.selected,
-              onTap: (reveal) => onTap(i, reveal),
-              onSecondary: (pos) => onSecondary(i, pos),
-              onAction: (a) => onAction(i, a),
-            ),
+          itemBuilder: (context, i) => ResultCard(
+            key: rowKey(rows[i].id),
+            engine: s.engine,
+            result: rows[i],
+            selected: i == s.find.selected,
+            onTap: (reveal) => onTap(i, reveal),
+            onSecondary: (pos) => onSecondary(i, pos),
+            onAction: (a) => onAction(i, a),
           ),
         ),
       );
@@ -1141,7 +1138,6 @@ class _Results extends StatelessWidget {
               final sel = idx == s.find.selected;
               final best = s.find.answer.best;
               final guess = idx == 0 && s.find.answer.hasGuess && best != null;
-              // each new answer comes in as a short cascade; moving the selection doesn't replay it
               final tile = ResultTile(
                 key: rowKey(rows[idx].id), // stable: moving the selection only repaints two rows
                 engine: s.engine,
@@ -1152,10 +1148,14 @@ class _Results extends StatelessWidget {
                 onAction: (a) => onAction(idx, a),
                 terms: s.find.answer.terms,
               );
-              return Appear(
-                key: ValueKey((s.find.revealSerial, rows[idx].id)),
-                delay: Appear.stagger(i),
-                child: guess ? BestGuessCard(reason: best.reason, selected: sel, child: tile) : tile,
+              final result = guess ? BestGuessCard(reason: best.reason, selected: sel, child: tile) : tile;
+              if (idx != firstBrowser) return result;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(padding: EdgeInsets.all(8), child: Text('Browser matches')),
+                  result,
+                ],
               );
             },
           ),
