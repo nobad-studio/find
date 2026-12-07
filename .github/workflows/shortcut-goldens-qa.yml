@@ -1,0 +1,54 @@
+name: Shortcut bar golden capture
+on:
+  push:
+    branches: ['qa/find-shortcut-surface']
+permissions:
+  contents: read
+jobs:
+  goldens:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install the Flutter SDK (3.50.0, checked by commit; no third-party action)
+        shell: pwsh
+        run: |
+          # The org requires every action pinned to a commit, including the ones an action uses inside
+          # (subosito/flutter-action pulls actions/cache by tag), so Flutter comes straight from its repo.
+          $sdk = Join-Path $env:RUNNER_TEMP 'flutter'
+          git clone --quiet --branch 3.50.0 --depth 1 https://github.com/flutter/flutter.git $sdk
+          if ($LASTEXITCODE) { throw 'cloning Flutter failed' }
+          $rev = git -C $sdk rev-parse HEAD
+          if ($rev -ne 'ab2912035e160d9cad6306df307576da6128ebdb') { throw "Flutter 3.50.0 is $rev, not the pinned commit" }
+          Join-Path $sdk 'bin' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & (Join-Path $sdk 'bin\flutter.bat') config --no-analytics
+          & (Join-Path $sdk 'bin\flutter.bat') --version
+          if ($LASTEXITCODE) { throw 'flutter --version failed' }
+
+      - name: Capture shortcut bar references
+        working-directory: ui_flutter
+        run: flutter test --update-goldens --name "quick find bar" test/golden
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: shortcut-bar-goldens
+          path: |
+            ui_flutter/test/golden/bar_dark.png
+            ui_flutter/test/golden/bar_filters_dark.png
+            ui_flutter/test/golden/smart_bar_dark.png
+            ui_flutter/test/golden/smart_bar_more_dark.png
+          if-no-files-found: error
+          retention-days: 1
+      - name: Export synthetic screenshots in check logs
+        shell: pwsh
+        run: |
+          foreach ($name in @('bar_dark.png', 'bar_filters_dark.png', 'smart_bar_dark.png', 'smart_bar_more_dark.png')) {
+            $path = Join-Path 'ui_flutter/test/golden' $name
+            $encoded = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path $path).Path))
+            Write-Output "FIND_GOLDEN_SHA $name $((Get-FileHash $path -Algorithm SHA256).Hash)"
+            for ($at = 0; $at -lt $encoded.Length; $at += 500) {
+              $len = [Math]::Min(500, $encoded.Length - $at)
+              Write-Output "FIND_GOLDEN_BYTES $name $at $($encoded.Substring($at, $len))"
+            }
+          }
