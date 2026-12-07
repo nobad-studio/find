@@ -19,7 +19,7 @@ import ntpath
 import re
 import urllib.parse
 
-from . import winapi
+from . import browserdata, winapi
 from .display import visible
 from .store import fts_quote
 
@@ -31,6 +31,25 @@ LABELS = {"history": "Browser history", "bookmark": "Bookmarks", "login": "Saved
           "download": "Browser downloads"}
 WHEN = {"history": "visited", "bookmark": "bookmarked", "download": "downloaded", "login": "last used"}
 MAX_URL = 2048
+
+
+# Keep browser names in sync with the importers. Custom names here are spelling aliases.
+_SOURCE_NAMES = {name.lower(): name for name, *_ in (*browserdata.CHROMIUM, browserdata.FIREFOX)}
+_SOURCE_NAMES.update({"google chrome": "Chrome", "crome": "Chrome", "microsoft edge": "Edge",
+                      "brave browser": "Brave", "mozilla firefox": "Firefox", "fire fox": "Firefox"})
+_SOURCE_NAMES.update({"browser": "Browser", "browsers": "Browser", "web browser": "Browser"})
+_SOURCE = "|".join(re.escape(p) for p in sorted(_SOURCE_NAMES, key=len, reverse=True))
+_SOURCE_END = r"(?=\s*$|[,.!?]|\s+(?:history|bookmarks?|downloads?|saved|last|past|this|today|yesterday|recently|from|since|on|during|for)\b)"
+_SOURCE_CUE = re.compile(
+    r"\b(?:in|from|on|using|via|inside) (?:my |the )?(?P<scoped>" + _SOURCE + r")\b" + _SOURCE_END +
+    r"|\b(?P<named>" + _SOURCE + r")(?= (?:history|bookmarks?|downloads?)\b)")
+
+
+def take_source(text):
+    """(label, removed phrase, remaining text) for an explicit browser scope."""
+    if m := _SOURCE_CUE.search(text):
+        return _SOURCE_NAMES[m.group("scoped") or m.group("named")], m.group(), text[:m.start()] + " " + text[m.end():]
+    return "", "", text
 
 
 def allowed_kinds(browser):
@@ -102,6 +121,9 @@ def _where(q, allowed):
         return None, ()
     sql = f" AND b.kind IN ({','.join('?' * len(kinds))})"
     args = list(kinds)
+    if q.browser_source and q.browser_source != "Browser":
+        sql += " AND b.browser = ?"
+        args.append(q.browser_source)
     if q.t0 is not None:
         sql += " AND b.at BETWEEN ? AND ?"
         args += [q.t0, q.t1]

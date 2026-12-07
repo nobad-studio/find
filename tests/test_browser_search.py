@@ -492,3 +492,26 @@ def test_files_precede_browser_matches_even_when_sorted(tmp_path):
         assert r["results"][0]["name"] == "github notes.txt"
         assert all(item["kind"] == "browser" for item in r["results"][1:])
         assert any("Browser matches" in note for note in r["notes"])
+
+
+def test_browser_source_phrases_are_scoped_to_indexed_profiles(tmp_path):
+    now = time.time()
+    a, s, _ = _api(tmp_path, now=now)
+    s.put_browser_items("Chrome", "Personal", "history", [
+        ("history", "GitHub Python PDF guide", "https://example.com/github", "example.com", now - 60, 1, ""),
+    ])
+    for words, source in [
+        ("github in crome", "Chrome"),
+        ("python pdf in Google Chrome", "Chrome"),
+        ("sites I visited in Chrome last 2 days", "Chrome"),
+        ("Microsoft Edge history for github", "Edge"),
+    ]:
+        answer = a.search(words)
+        assert answer["results"], words
+        assert {r["browser"]["browser"] for r in answer["results"]} == {source}
+        assert any(part["label"] == source for part in answer["parts"])
+    assert a.search("github in Firefox")["results"] == []
+    assert a.search("github in Chrome last year")["results"] == []
+    assert {r["browser"]["browser"] for r in a.search("github in my browser")["results"]} == {"Chrome", "Edge"}
+    assert not parse("notes in edge of tomorrow", browser_words=True).browser_source
+    assert not parse("github in Chrome", browser_words=False).browser_source

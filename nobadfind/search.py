@@ -787,7 +787,7 @@ def _search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=
     q = parse(text, now=dt.datetime.fromtimestamp(now), labels=[d.get("label") or "" for d in drives], is_dir=is_dir,
               times=infer_time, romanized=romanized, find_folder=finder, soft_kinds=soft, browser_words=bool(allowed))
     _keep_named(store, q)
-    time_from_text = q.when if q.t0 is not None else ""
+    time_from_text = q.when if q.t0 is not None and not q.browser_source else ""
     q.drives = drives
     if len(q.place) == 2 and q.place[1] == ":":
         # "on d drive" with nothing from D: in the index: answer at once instead of scanning for it (a drive letter
