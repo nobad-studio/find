@@ -1,3 +1,4 @@
 - 1.3.0 adds a destination for new model downloads and keeps verified installations at their recorded locations. See the [work journal](work-journal.md).
 - 1.3.1 brings full filters and progress feedback to the shortcut bar and speeds up common filename prefixes. See the [work journal](work-journal.md).
 - The shortcut and main search rank local files ahead of opted-in browser data. Fuzzy filenames reuse existing indexes. See the [work journal](work-journal.md).
+- 1.3.2 packages the rounded shortcut popup, restored compact thumbnails, local-first results and close spelling matches. See the [work journal](work-journal.md).
