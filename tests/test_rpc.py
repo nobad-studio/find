@@ -757,7 +757,10 @@ def test_search_can_rank_while_all_preview_workers_are_busy(served):
         previews_running.wait(10)
         c.send({"jsonrpc": "2.0", "id": 99, "method": "search", "params": {"text": "report", "channel": "bar"}})
         assert search_started.wait(5), "Ranking waited for a preview worker"
-        assert c.reply(99)["result"]["results"][0]["id"] == 7
+        bar = c.reply(99)["result"]
+        c.send({"jsonrpc": "2.0", "id": 100, "method": "search", "params": {"text": "report", "channel": "main"}})
+        assert c.reply(100)["result"]["results"] == bar["results"]
+        assert bar["results"][0]["id"] == 7
     finally:
         release_previews.set()
         c.close()
