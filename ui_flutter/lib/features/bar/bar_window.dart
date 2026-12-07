@@ -26,6 +26,7 @@ import '../../engine/engine_api.dart';
 import '../../engine/events.dart';
 import '../../engine/models/result.dart';
 import '../../platform/demo.dart';
+import '../../platform/timing.dart';
 import '../../platform/window.dart';
 import '../../state/search_controller.dart';
 import '../../widgets/icons.dart';
@@ -56,6 +57,7 @@ class _BarWindowState extends State<BarWindow> {
   late final FindController find = FindController(widget.engine, channel: 'bar');
   final scroll = SmoothScrollController(); // wheel notches glide
   (int, int)? _followed;
+  int _measuredAnswer = 0;
   final box = GhostTextController();
   late final SuggestController sug = SuggestController(widget.engine, channel: 'bar');
   final focus = FocusNode(debugLabel: 'bar box');
@@ -100,6 +102,7 @@ class _BarWindowState extends State<BarWindow> {
     });
     find.addListener(_fit);
     find.addListener(_follow);
+    find.addListener(_measure);
     _shows = widget.engine.events.listen((e) {
       if (e is ShowEvent && e.what == 'bar') show();
       if (e is QuittingEvent) widget.window.close();
@@ -174,6 +177,17 @@ class _BarWindowState extends State<BarWindow> {
     }
     final rows = overflows ? BarSize.maxRows : headers + resultRows;
     return rows.clamp(BarSize.previewRows + filterRows, BarSize.maxRows);
+  }
+
+  void _measure() {
+    final serial = find.serial;
+    if (serial == _measuredAnswer) return;
+    _measuredAnswer = serial;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_visible || find.serial != serial || !find.answerCurrent) return;
+      recordTiming('bar keystroke-to-paint ms=${find.sinceKeystroke.inMilliseconds} '
+          'rpc_ms=${find.lastMs} engine_ms=${find.answer.ms} results=${find.results.length}');
+    });
   }
 
   /// ↑/↓ moved the selection: scroll the list so the selected row is in view (every row is BarSize.row tall).
@@ -306,7 +320,7 @@ class _BarWindowState extends State<BarWindow> {
     }
   }
 
-  /// The bar's content opens with a quick fade and settle, and fades before the window hides.
+  /// Fade out before hiding the window.
   bool _open = true;
   Timer? _hiding;
 
@@ -433,14 +447,9 @@ class _BarWindowState extends State<BarWindow> {
     find.clearFilters();
     _quiet = false;
     sug.close();
-    setState(() => _open = false);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) setState(() => _open = true);
-    });
-
-    _rows = -1;
+    setState(() => _open = true);
     widget.window.showBar();
-    _fit();
+    _rows = 0; // showBar already positions the empty bar at this height.
     focus.requestFocus();
     unawaited(widget.engine.uiShown('bar').catchError((Object _) {}));
   }

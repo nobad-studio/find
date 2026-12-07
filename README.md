@@ -42,6 +42,8 @@ they're about, and tells you why each result matched.
   your Chrome, Edge, Brave, Vivaldi, Opera and Firefox history, bookmarks and downloads (and, if you choose, the site
   and user name of saved logins, never passwords) show up as results, with a Browser filter (History with dates,
   Bookmarks, Saved logins, Downloads). Local files come first, followed by labeled browser matches.
+  Try `invoice in Chrome`, `Edge history for github`, or `sites I visited in Firefox last week`.
+  Use `in my browser` to search across the browsers you have opted to index.
   A **Settings & apps** filter shows only settings pages and apps.
 - **Close spellings.** Both search windows can surface similar filenames and installed apps when you mistype a name.
   Filename matches respect the active file filters and typed extension.

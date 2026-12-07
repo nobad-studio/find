@@ -54,3 +54,18 @@ Settings → Models & languages → Model storage now offers **Clean up unfinish
 - The shortcut popup clips its native acrylic surface at the current DPI. The five-row preview requests thumbnails for supported files even when an excerpt is available. Both search windows display results immediately after the answer arrives.
 - Local files precede matches from opted-in browser data. Browser matches carry a source explanation. A bounded filename spelling fallback uses the existing indexes and honors file filters and typed extensions. A close installed-app name can appear without a launch verb.
 - On Linux with 300 synthetic installed apps, 17 warm repetitions of launcher matching reduced median times from 11.53 to 4.07 ms for “quarterly”, 9.57 to 6.18 ms for “report”, and 10.93 to 3.86 ms for “bluetooth”. These measurements cover one stage used by both search windows. The shared typing delay is now 40 ms.
+
+## 2026-12-07 — Browser phrases and shortcut response
+
+- Recognize browser scopes from the existing importer catalog. A query can name Chrome, Edge, Brave, Firefox, Opera, or Vivaldi, with full names and common spelling variants. Broad phrases such as “in my browser” and “sites I visited” work over opted-in browser data. Named scopes apply to indexed profiles and retain explicit dates. Ordinary searches still rank local files first.
+- The shortcut bar appears without an opening fade. Reopening cancels the scheduled Windows working-set trim and restores the graphics cache if its reset was still pending. The bar logs keystroke-to-paint, RPC, and engine timings when the existing UI timing option is enabled. Measure on Windows with cold and warm starts, after rapid reopen, and with image previews before claiming a latency improvement.
+
+### Further scope
+
+| Priority | Work | Validation |
+| --- | --- | --- |
+| P1 | Compare shortcut and main-window latency with the same index and query. Include hotkey-to-focus, resize-to-paint, thumbnail requests, and searches while indexing. | Compare p50 and p95 on Windows with the UI timing option and Windows Performance Recorder. |
+| P1 | Replace timing assumptions in the flaky slow-status and failed-refresh tests with explicit synchronization. | Repeat on busy Windows CI runners and verify that a genuinely blocked search or stale snapshot still fails. |
+| P2 | Add browser and profile filters with counts sourced from the existing index. Distinguish a browser that has no indexed rows from one that has no matches. | Test consent off, a removed profile, multiple profiles, and an incomplete import. |
+| P2 | Measure browser-history ranking on large profiles and deduplicate repeated URLs within the same profile where it improves navigation. | Measure top-result quality and p95 latency with history, bookmarks, and downloads enabled. |
+| P2 | Extend the alias evaluation with ordinary filenames, mixed-language queries, and ambiguous words such as Edge and Opera. | Keep separate measures for intended browser scopes and false scope matches. |
