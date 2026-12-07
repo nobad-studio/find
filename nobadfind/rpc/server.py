@@ -14,7 +14,8 @@ Security:
 - Lines are capped at protocol.MAX_MESSAGE; a client that sends more is dropped. A client that stops reading is
   dropped after WRITE_TIMEOUT_MS, so it can't stall the engine.
 
-One reader thread per client; requests run on a small thread pool so a slow thumbnail doesn't hold up a search.
+One reader thread per client. Search has its own small pool so queued thumbnail and autocomplete requests
+leave workers available for ranking.
 Methods in `slow` (they wait for the user: a folder dialog, a permission prompt) get a thread of their own, so
 they can never use up the pool; each of them lets only one call wait at a time (the handlers say "busy").
 """
@@ -43,6 +44,7 @@ MAX_INFLIGHT = 32
 # once (the UI retries it, rpc.dart), so the lane's queue is bounded. `inline` methods skip all of this.
 STATUS_WORKERS = 2
 STATUS_WAITING = 4
+SEARCH_WORKERS = 2  # a new query can enter and cancel an older one on the same channel
 BUF = 64 * 1024
 WRITE_TIMEOUT_MS = 5000
 
@@ -265,6 +267,7 @@ class Server:
         self._conns = set()
         self._lock = threading.Lock()
         self._pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="rpc")
+        self._search_pool = ThreadPoolExecutor(max_workers=SEARCH_WORKERS, thread_name_prefix="rpc-search")
         self._status_pool = ThreadPoolExecutor(max_workers=STATUS_WORKERS, thread_name_prefix="rpc-status")
         self._lane_lock = threading.Lock()
         self._sd = ctypes.c_void_p()
@@ -298,6 +301,7 @@ class Server:
         for c in conns:
             c.close(linger=True)             # a client still reads what was written (quit's reply, quitting)
         self._pool.shutdown(wait=False, cancel_futures=True)
+        self._search_pool.shutdown(wait=False, cancel_futures=True)
         self._status_pool.shutdown(wait=False, cancel_futures=True)
         self._k.LocalFree(self._sd)
         self._sd = None
@@ -423,11 +427,11 @@ class Server:
                     while not conn.inflight.acquire(timeout=0.5):     # backpressure: wait for answers first
                         if self._stop.is_set() or not conn.alive:
                             return
-                    if method_of(line) in self.slow:
+                    m = method_of(line)
+                    if m in self.slow:
                         threading.Thread(target=self._answer, args=(conn, line), daemon=True,
                                          name="rpc-slow").start()
                         continue
-                    m = method_of(line)
                     if m in self.inline:                       # never refused, never queued behind slow reports
                         self._answer(conn, line)
                         continue
@@ -439,7 +443,8 @@ class Server:
                             return
                         continue
                     try:
-                        (self._status_pool if lane else self._pool).submit(self._answer, conn, line, lane)
+                        pool = self._search_pool if m == "search" else self._status_pool if lane else self._pool
+                        pool.submit(self._answer, conn, line, lane)
                     except RuntimeError:                       # the pool is shut down: stopping
                         conn.inflight.release()
                         if lane:
