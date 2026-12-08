@@ -8,7 +8,7 @@ library;
 
 import 'dart:async';
 import 'dart:ffi';
-import 'dart:io' show Platform, Process, ProcessStartMode;
+import 'dart:io' show File, Platform, Process, ProcessStartMode;
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart' show SystemChannels;
@@ -52,6 +52,7 @@ class NoWindow implements WindowControl {
 
 /// Bar geometry in logical pixels (the 0.7.0 quick find bar had the same WIDTH, HEIGHT, ROW, MAX_ROWS).
 abstract final class BarSize {
+  static const radius = 44.0; // Keep in sync with the native popup region.
   /// 0.9.5: 840 wide, the list keeps its old 600 and the preview of the selected result takes the rest.
   static const width = 840;
   static const preview = 240;
@@ -360,5 +361,19 @@ void openMainPage(String page) {
     );
   } on Object {
     // nothing to show
+  }
+}
+
+/// Start the installed sibling engine. The existing pipe reconnect validates its identity.
+Future<bool> restartFindEngine() async {
+  if (!Platform.isWindows) return false;
+  final executable = File(Platform.resolvedExecutable);
+  if (executable.uri.pathSegments.last.toLowerCase() != 'nobad_find.exe') return false;
+  final engine = executable.uri.resolve('NobadFind.exe').toFilePath();
+  try {
+    await Process.start(engine, ['--background'], mode: ProcessStartMode.detached);
+    return true;
+  } on Object {
+    return false;
   }
 }

@@ -785,3 +785,24 @@ def test_no_graphics_card_for_meaning_when_the_governor_says_so(monkeypatch):
     ix._encode(["c"])
     assert made == [False, True]
     ix._end_meaning_pool()
+
+
+def test_manual_pause_trims_once_per_pause():
+    times = [time.time() + offset for offset in range(6)]
+    gv, _ = gov([smp(t=t) for t in times])
+    trims = []
+    gv._trim_on_pause = lambda: trims.append("trim")
+
+    gv.pause_for(60)
+    assert gv.tick().level == g.PAUSED
+    assert gv.manually_paused
+    assert indexer.Indexer(None, S(), governor=gv)._pause_recycle_after(60) == 5
+    gv.tick()
+    assert trims == ["trim"]
+
+    gv.resume()
+    gv.tick()
+    assert not gv.manually_paused
+    gv.pause_for(60)
+    gv.tick()
+    assert trims == ["trim", "trim"]

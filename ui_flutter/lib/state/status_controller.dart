@@ -17,6 +17,7 @@ import '../engine/models/status.dart';
 
 class StatusController extends ChangeNotifier {
   StatusController(this.engine) : _status = engine.lastStatus {
+    _wasConnected = connected;
     _sub = engine.events.listen(_event);
     engine.link.addListener(_linkChanged);
   }
@@ -29,6 +30,7 @@ class StatusController extends ChangeNotifier {
   final _downloads = <String, ModelState>{};
   TurboState? _turbo;
   UpdateState _update = UpdateState.unknown;
+  bool _wasConnected = false;
   var _watchers = 0;
   var _disposed = false;
 
@@ -84,6 +86,7 @@ class StatusController extends ChangeNotifier {
   IndexDetails? get details => _details;
   Link get link => engine.link.value;
   bool get connected => link == Link.connected;
+  bool get engineStopped => _wasConnected && link == Link.offline;
 
   /// Recent decisions, newest first (the details plus activity events since).
   List<ActivityEntry> get activity => _activity;
@@ -98,6 +101,7 @@ class StatusController extends ChangeNotifier {
 
   void _linkChanged() {
     if (connected) {
+      _wasConnected = true;
       if (_watchers > 0) unawaited(_refreshDetails(subscribe: true));
     } else {
       // no engine: nothing old is shown as if it were current

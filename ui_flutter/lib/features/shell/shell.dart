@@ -7,11 +7,15 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../../app/scope.dart';
+import '../../app/theme/colors.dart';
+import '../../app/theme/typography.dart';
 import '../../app/theme/tokens.dart';
 import '../../engine/engine_api.dart';
 import '../../engine/events.dart';
 import '../../engine/models/status.dart';
 import '../../platform/demo.dart';
+import '../../platform/window.dart';
+import '../../widgets/controls.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/panels.dart';
 import '../indexing/indexing_screen.dart';
@@ -118,29 +122,68 @@ class _ShellState extends State<Shell> {
         children: [
           const Positioned.fill(child: Backdrop()), // painted once; Windows' Acrylic shows through it
           Positioned.fill(
-            child: Row(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Sidebar(),
-                Expanded(
-                  child: ListenableBuilder(
-                    listenable: s.nav,
-                    builder: (context, _) => AnimatedSwitcher(
-                      duration: NbMotion.of(context, NbMotion.base),
-                      switchInCurve: NbMotion.curve,
-                      transitionBuilder: (child, a) => FadeTransition(
-                        opacity: a,
-                        child: SlideTransition(
-                          position: Tween(begin: const Offset(0, .012), end: Offset.zero).animate(a),
-                          child: child,
+                ListenableBuilder(
+                  listenable: s.status,
+                  builder: (context, _) {
+                    if (!s.status.engineStopped) return const SizedBox.shrink();
+                    final c = NbColors.of(context);
+                    return ColoredBox(
+                      color: c.raised,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'The search engine stopped. Restart it to use Find again.',
+                                style: NbType.text(13, c.warn),
+                              ),
+                            ),
+                            NbButton(
+                              'Restart engine',
+                              small: true,
+                              onPressed: () async {
+                                if (!await restartFindEngine() && context.mounted) {
+                                  s.toasts.show('Open NOBAD Find from the Start menu to restart the engine.');
+                                }
+                              },
+                            ),
+                          ],
                         ),
                       ),
-                      child: switch (s.nav.tab) {
-                        AppTab.search => const SearchScreen(key: ValueKey('search')),
-                        AppTab.indexing => const IndexingScreen(key: ValueKey('index')),
-                        AppTab.settings => const SettingsScreen(key: ValueKey('settings')),
-                      },
-                    ),
+                    );
+                  },
+                ),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Sidebar(),
+                      Expanded(
+                        child: ListenableBuilder(
+                          listenable: s.nav,
+                          builder: (context, _) => AnimatedSwitcher(
+                            duration: NbMotion.of(context, NbMotion.base),
+                            switchInCurve: NbMotion.curve,
+                            transitionBuilder: (child, a) => FadeTransition(
+                              opacity: a,
+                              child: SlideTransition(
+                                position: Tween(begin: const Offset(0, .012), end: Offset.zero).animate(a),
+                                child: child,
+                              ),
+                            ),
+                            child: switch (s.nav.tab) {
+                              AppTab.search => const SearchScreen(key: ValueKey('search')),
+                              AppTab.indexing => const IndexingScreen(key: ValueKey('index')),
+                              AppTab.settings => const SettingsScreen(key: ValueKey('settings')),
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],

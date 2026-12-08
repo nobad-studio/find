@@ -8,6 +8,18 @@ import 'package:nobad_find/features/search/result_tile.dart';
 import '../support/fake_engine.dart';
 
 void main() {
+  testWidgets('engine loss offers restart and reconnect clears the notice', (tester) async {
+    final engine = FakeEngine(files: demoFiles());
+    await pumpApp(tester, engine);
+    engine.linkState = Link.offline;
+    await tester.pumpAndSettle();
+    expect(find.text('The search engine stopped. Restart it to use Find again.'), findsOneWidget);
+    expect(find.text('Restart engine'), findsOneWidget);
+    engine.linkState = Link.connected;
+    await tester.pumpAndSettle();
+    expect(find.text('Restart engine'), findsNothing);
+  });
+
   testWidgets('home first, then results as you type', (tester) async {
     final engine = FakeEngine();
     await pumpApp(tester, engine);

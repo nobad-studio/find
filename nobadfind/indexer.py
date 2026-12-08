@@ -42,6 +42,7 @@ REMOVABLE_RESCAN = 1800          # USB drives aren't watched (that would block "
 PAUSE_CHECK_EVERY = 5.0
 READER_TASKS = 200             # files one text reader process reads before a fresh one takes over (its memory
                                  # from pdf/zip parsing goes back to Windows; a new reader starts in ~0.2 s)
+MANUAL_PAUSE_GRACE = 5          # let a current file finish before recycling workers on manual pause
 RECYCLE_AFTER = 60               # seconds paused before the worker processes end ("Paused: nothing runs")
 RECYCLE = "recycle"              # _wait_while_paused / _await: paused that long, end the workers
 # Names worth a meaning vector: things people make and keep (not code, programs or unknown files)
@@ -377,6 +378,9 @@ class Indexer:
             return "microphone or camera in use"
         return ""
 
+    def _pause_recycle_after(self, normal):
+        return min(normal, MANUAL_PAUSE_GRACE) if getattr(self.governor, "manually_paused", False) else normal
+
     def _wait_while_paused(self, max_wait=None):
         """Wait while paused. True: go on; False: stopping; RECYCLE: still paused after max_wait seconds (the
         caller ends its worker processes, so nothing runs while paused). self.paused_s: how long it waited."""
@@ -393,7 +397,7 @@ class Indexer:
             if not why:
                 return True
             self.paused_s = self._clock() - t0
-            if max_wait is not None and self.paused_s >= max_wait:
+            if max_wait is not None and self.paused_s >= self._pause_recycle_after(max_wait):
                 return RECYCLE
             self.stop_ev.wait(0.5 if self.governor is not None else 15)
             self.paused_s = self._clock() - t0
@@ -417,7 +421,7 @@ class Indexer:
                 break
             if self._pause_reason():
                 paused += dt
-                if paused >= RECYCLE_AFTER:
+                if paused >= self._pause_recycle_after(RECYCLE_AFTER):
                     return RECYCLE
             else:
                 paused = 0.0
@@ -477,7 +481,7 @@ class Indexer:
         if alive and self._recycle_req:
             self._note(f"Using a lot of memory, so NOBAD Find ended its {what}; they start again in a moment")
         elif alive:
-            self._note(f"Paused for over a minute, so NOBAD Find ended its {what}; work starts again when it "
+            self._note(f"While paused, NOBAD Find ended its {what} to free memory; work starts again when it "
                        "resumes")
         self._recycle_req = False
 
@@ -1470,6 +1474,8 @@ class Indexer:
     def warm_models(self):
         """The window just opened: load the models now, so the first search is quick (released again when idle)."""
         for m in self._models():
+            if getattr(self.governor, "manually_paused", False):
+                break
             if isinstance(m, embed.Lazy):
                 try:
                     m.encode(["warm"] if m is self.embedder else "warm")

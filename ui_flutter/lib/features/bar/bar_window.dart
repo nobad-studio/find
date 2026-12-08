@@ -523,7 +523,7 @@ class _BarWindowState extends State<BarWindow> {
 
   Widget _frame(NbColors c) {
     // Match the radius of the native popup and share the same surface across input and results.
-    final radius = BorderRadius.circular(BarSize.field / 2);
+    final radius = BorderRadius.circular(BarSize.radius);
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(color: c.glass ? c.canvas : c.surface, borderRadius: radius),
