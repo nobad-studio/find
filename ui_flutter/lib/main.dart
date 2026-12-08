@@ -35,7 +35,7 @@ Future<void> main(List<String> args) async {
   final mode = args.contains('--bar') ? AppMode.bar : AppMode.main;
   // recent searches come from the engine's encrypted history: the plain-text copy older UIs kept goes
   if (mode == AppMode.main) await RecentSearches.removeOldFile();
-  Win32Window.acrylic = mode == AppMode.bar;
+  Win32Window.shortcut = mode == AppMode.bar;
   Glass.noBlur = Platform.environment['NOBAD_FIND_NO_BLUR'] == '1';
   final EngineApi engine;
   if (Platform.environment['NOBAD_FIND_FAKE_ENGINE'] == '1') {
