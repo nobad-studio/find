@@ -92,6 +92,7 @@ jobs:
           $backdrop.BackColor = [Drawing.Color]::SlateGray
           $backdrop.Show()
           [Windows.Forms.Application]::DoEvents()
+          $env:NOBAD_FIND_UI_DEMO = 'tax|'
           $proc = Start-Process $ui -ArgumentList '--bar' -PassThru
           function Capture($name, $hwnd, $rect) {
             $width = $rect.Right - $rect.Left
@@ -114,21 +115,17 @@ jobs:
           $compact = $false
           $expanded = $false
           try {
-            for ($i = 0; $i -lt 250 -and !$expanded; $i++) {
+            for ($i = 0; $i -lt 250 -and !$compact; $i++) {
               $hwnd = [Popup]::FindWindow('FLUTTER_RUNNER_WIN32_WINDOW', 'NOBAD Find bar')
               $rect = [Popup+Box]::new()
               if ($hwnd -ne [IntPtr]::Zero -and [Popup]::IsWindowVisible($hwnd) -and [Popup]::GetWindowRect($hwnd, [ref]$rect)) {
                 $height = $rect.Bottom - $rect.Top
-                if (!$compact -and $height -lt 80) {
-                  Start-Sleep -Milliseconds 2000
+                if ($expanded -and !$compact -and $height -lt 80) {
+                  Start-Sleep -Milliseconds 180
                   Capture 'compact' $hwnd $rect
                   $compact = $true
-                  Stop-Process -Id $proc.Id
-                  $proc.WaitForExit()
-                  $env:NOBAD_FIND_UI_DEMO = 'tax'
-                  $proc = Start-Process $ui -ArgumentList '--bar' -PassThru
                 }
-                if ($height -gt 150) {
+                if (!$expanded -and $height -gt 150) {
                   Start-Sleep -Milliseconds 300
                   [void][Popup]::GetWindowRect($hwnd, [ref]$rect)
                   Capture 'expanded' $hwnd $rect
