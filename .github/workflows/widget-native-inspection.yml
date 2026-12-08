@@ -13,6 +13,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
           $work = Join-Path $env:RUNNER_TEMP 'find-native-inspection'
           New-Item -ItemType Directory $work | Out-Null
           Set-Location $work
@@ -22,7 +23,9 @@ jobs:
           Invoke-WebRequest "$release/$asset.sha256" -OutFile "$asset.sha256"
           $expected = ((Get-Content "$asset.sha256" -Raw).Trim() -split '\s+')[0]
           if ((Get-FileHash $asset).Hash -ne $expected) { throw 'Installer checksum mismatch' }
-          $installed = Start-Process ".\$asset" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' -Wait -PassThru
+          $installed = Start-Process ".\$asset" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' -PassThru
+          if (!$installed.WaitForExit(60000)) { throw 'Setup process is still running' }
+          Write-Host 'Setup process exited'
           if ($installed.ExitCode) { throw "Installer exit code $($installed.ExitCode)" }
           $ui = Join-Path $env:LOCALAPPDATA 'Programs\NOBAD Find\nobad_find.exe'
           if (-not (Test-Path $ui)) { throw 'Installed UI executable missing' }
