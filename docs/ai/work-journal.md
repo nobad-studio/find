@@ -86,3 +86,5 @@ Settings → Models & languages → Model storage now offers **Clean up unfinish
 - Captured the installed 1.3.3 popup on Windows and inspected it in Codex Desktop. The expanded popup used a rounded native region, but the radius was only 26 logical pixels. The expanded popup now uses a 44 px radius in Dart and Win32. The compact field remains a pill.
 - Manual Pause releases idle model sessions, trims the engine working set once and gives indexing workers a short grace period before recycling them. The on-disk index and searchable vectors stay available. Opening a window during manual Pause skips proactive model loading.
 - A connected UI that loses the engine shows a restart banner. The restart button starts the installed sibling engine and the authenticated pipe reconnects the open app.
+
+- A native screen capture showed that the DWM Acrylic surface still filled the rectangle outside the custom shortcut corners even with an active rounded window region. The shortcut now uses an opaque theme surface and disables DWM Acrylic and Mica for its window.
