@@ -1,5 +1,13 @@
 # NOBAD Find changelog
 
+## 1.3.4 · 2026-12-08
+
+### Fixed
+
+- The shortcut widget uses a solid theme surface so Windows Acrylic cannot paint a rectangle outside its rounded corners. The compact bar is pill-shaped and the expanded panel has larger rounded corners.
+- Automatic and manual pauses release idle models, trim resident engine memory once, and recycle indexing workers after a short grace period. Opening the app during a pause skips model warm-up. Your index remains available for search.
+- If the engine disconnects, the app explains what happened and offers a Restart engine button.
+
 ## 1.3.3 · 2026-12-08
 
 ### Added
