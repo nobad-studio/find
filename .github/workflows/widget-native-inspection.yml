@@ -1,0 +1,107 @@
+name: Inspect released Windows widget
+on:
+  push:
+    branches: [qa/find-native-widget-133]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - name: Inspect the published installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $work = Join-Path $env:RUNNER_TEMP 'find-native-inspection'
+          New-Item -ItemType Directory $work | Out-Null
+          Set-Location $work
+          $asset = 'NobadFind-Setup-1.3.3.exe'
+          $release = 'https://github.com/nobad-studio/find/releases/download/find-v1.3.3'
+          Invoke-WebRequest "$release/$asset" -OutFile $asset
+          Invoke-WebRequest "$release/$asset.sha256" -OutFile "$asset.sha256"
+          $expected = ((Get-Content "$asset.sha256" -Raw).Trim() -split '\s+')[0]
+          if ((Get-FileHash $asset).Hash -ne $expected) { throw 'Installer checksum mismatch' }
+          $installed = Start-Process ".\$asset" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' -Wait -PassThru
+          if ($installed.ExitCode) { throw "Installer exit code $($installed.ExitCode)" }
+          $ui = Join-Path $env:LOCALAPPDATA 'Programs\NOBAD Find\nobad_find.exe'
+          if (-not (Test-Path $ui)) { throw 'Installed UI executable missing' }
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class Popup {
+            [StructLayout(LayoutKind.Sequential)]
+            public struct Box { public int Left, Top, Right, Bottom; }
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+            public static extern IntPtr FindWindow(string cls, string title);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Box box);
+            [DllImport("user32.dll")] public static extern int GetWindowRgn(IntPtr hwnd, IntPtr region);
+            [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hwnd);
+            [DllImport("gdi32.dll")] public static extern IntPtr CreateRectRgn(int l,int t,int r,int b);
+            [DllImport("gdi32.dll")] public static extern bool PtInRegion(IntPtr region,int x,int y);
+            [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr region);
+          }
+          '@
+          $env:NOBAD_FIND_FAKE_ENGINE = '1'
+          $env:NOBAD_FIND_FAKE_SHOW_BAR = '1'
+          $env:NOBAD_FIND_UI_ALLOW_SECOND = '1'
+          $env:NOBAD_FIND_UI_DEMO = 'tax'
+          $proc = Start-Process $ui -ArgumentList '--bar' -PassThru
+          function Capture($name, $hwnd, $rect) {
+            $width = $rect.Right - $rect.Left
+            $height = $rect.Bottom - $rect.Top
+            $region = [Popup]::CreateRectRgn(0,0,0,0)
+            try {
+              $type = [Popup]::GetWindowRgn($hwnd, $region)
+              $corner = [Popup]::PtInRegion($region, 0, 0)
+              $center = [Popup]::PtInRegion($region, [int]($width/2), 0)
+              Write-Host "REGION $name dpi=$([Popup]::GetDpiForWindow($hwnd)) size=${width}x${height} type=$type corner=$corner center=$center"
+            } finally { [void][Popup]::DeleteObject($region) }
+            $bmp = [Drawing.Bitmap]::new($width + 32, $height + 32)
+            try {
+              $g = [Drawing.Graphics]::FromImage($bmp)
+              try { $g.CopyFromScreen($rect.Left - 16, $rect.Top - 16, 0, 0, $bmp.Size) }
+              finally { $g.Dispose() }
+              $bmp.Save((Join-Path $work "$name.png"), [Drawing.Imaging.ImageFormat]::Png)
+            } finally { $bmp.Dispose() }
+          }
+          $compact = $false
+          $expanded = $false
+          try {
+            for ($i = 0; $i -lt 250 -and !$expanded; $i++) {
+              $hwnd = [Popup]::FindWindow('FLUTTER_RUNNER_WIN32_WINDOW', 'NOBAD Find bar')
+              $rect = [Popup+Box]::new()
+              if ($hwnd -ne [IntPtr]::Zero -and [Popup]::IsWindowVisible($hwnd) -and [Popup]::GetWindowRect($hwnd, [ref]$rect)) {
+                $height = $rect.Bottom - $rect.Top
+                if (!$compact -and $height -lt 80) {
+                  Start-Sleep -Milliseconds 250
+                  Capture 'compact' $hwnd $rect
+                  $compact = $true
+                }
+                if ($height -gt 150) {
+                  Start-Sleep -Milliseconds 300
+                  [void][Popup]::GetWindowRect($hwnd, [ref]$rect)
+                  Capture 'expanded' $hwnd $rect
+                  $expanded = $true
+                }
+              }
+              Start-Sleep -Milliseconds 50
+            }
+          } finally { Stop-Process -Id $proc.Id -ErrorAction SilentlyContinue }
+          if (!$compact -or !$expanded) { throw "Capture incomplete: compact=$compact expanded=$expanded" }
+          foreach ($name in 'compact.png','expanded.png') {
+            $bytes = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path $name).Path))
+            Write-Output "WIDGET_SHA $name $((Get-FileHash $name).Hash)"
+            for ($i = 0; $i -lt $bytes.Length; $i += 500) {
+              Write-Output "WIDGET_BYTES $name $i $($bytes.Substring($i, [Math]::Min(500, $bytes.Length - $i)))"
+            }
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: native-widget-133
+          path: ${{ runner.temp }}/find-native-inspection/*.png
+          if-no-files-found: warn
+          retention-days: 2
