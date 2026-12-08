@@ -16,7 +16,7 @@ import time
 import numpy as np
 
 from . import browserdata, embed, extract, models, notify, ocr, photo, scope, winapi
-from .governor import FULL, PAUSED, gpu_fit, workers_for
+from .governor import FULL, PAUSED, PAUSE_MEMORY_GRACE, gpu_fit, workers_for
 from .const import APP_SECRET_FILES, COUNT_SHARE, SECRET_FILES_IN
 from .kinds import READABLE_EXT, kind_of
 from .log import log
@@ -43,7 +43,7 @@ PAUSE_CHECK_EVERY = 5.0
 READER_TASKS = 200             # files one text reader process reads before a fresh one takes over (its memory
                                  # from pdf/zip parsing goes back to Windows; a new reader starts in ~0.2 s)
 MANUAL_PAUSE_GRACE = 5          # let a current file finish before recycling workers on manual pause
-RECYCLE_AFTER = 60               # seconds paused before the worker processes end ("Paused: nothing runs")
+RECYCLE_AFTER = PAUSE_MEMORY_GRACE               # seconds paused before the worker processes end ("Paused: nothing runs")
 RECYCLE = "recycle"              # _wait_while_paused / _await: paused that long, end the workers
 # Names worth a meaning vector: things people make and keep (not code, programs or unknown files)
 NAME_KINDS = {"pdf", "document", "spreadsheet", "slides", "text", "email", "image", "video", "audio", "archive",
@@ -1474,7 +1474,7 @@ class Indexer:
     def warm_models(self):
         """The window just opened: load the models now, so the first search is quick (released again when idle)."""
         for m in self._models():
-            if getattr(self.governor, "manually_paused", False):
+            if self._pause_reason():
                 break
             if isinstance(m, embed.Lazy):
                 try:

@@ -88,3 +88,4 @@ Settings → Models & languages → Model storage now offers **Clean up unfinish
 - A connected UI that loses the engine shows a restart banner. The restart button starts the installed sibling engine and the authenticated pipe reconnects the open app.
 
 - A native screen capture showed that the DWM Acrylic surface still filled the rectangle outside the custom shortcut corners even with an active rounded window region. The shortcut now uses an opaque theme surface and disables DWM Acrylic and Mica for its window.
+- Sustained automatic pauses also release idle models and trim the engine working set once. Automatic pauses give in-flight indexing work ten seconds before recycling workers, and the search window skips proactive model warm-up while either type of pause is active.

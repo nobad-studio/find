@@ -411,7 +411,7 @@ def _text_ix(tmp_path, fg, n=1):
 
 
 def test_long_pause_ends_the_text_readers(tmp_path, monkeypatch):
-    """I-8: paused for over a minute (low memory, a game), the reader processes end; the file in flight is
+    """I-8: after a sustained pause (low memory, a game), the reader processes end; the file in flight is
     simply read again later, not marked."""
     fg = FakeGov(g.GENTLE)
     ix, s, act = _text_ix(tmp_path, fg)
@@ -435,6 +435,8 @@ def test_long_pause_ends_the_text_readers(tmp_path, monkeypatch):
 
 def test_paused_time_does_not_count_against_a_file(tmp_path, monkeypatch):
     """I-9: 250 s of work, a 30 s pause, 40 s more: 290 s of work, under the 300 s limit (the old clock said 320)."""
+    # Exercise timeout accounting independently of the shorter paused-worker lifetime.
+    monkeypatch.setattr(indexer, "RECYCLE_AFTER", 60)
     fg = FakeGov(g.GENTLE)
     ix, s, act = _text_ix(tmp_path, fg)
     _Pool.made.clear()
@@ -482,7 +484,7 @@ def test_stuck_reader_is_listed_in_activity(tmp_path, monkeypatch):
 
 
 def test_long_pause_ends_the_meaning_worker(monkeypatch):
-    """I-8: the meaning worker (and its model) leaves memory when the pause lasts over a minute."""
+    """I-8: the meaning worker (and its model) leaves memory after a sustained pause."""
     fg = FakeGov(g.PAUSED, "Paused: a game")
     act = Activity()
     ix = indexer.Indexer(None, S(), governor=fg, activity=act)
@@ -495,6 +497,8 @@ def test_long_pause_ends_the_meaning_worker(monkeypatch):
 
 
 def test_meaning_timeout_is_listed_and_skips_paused_time(monkeypatch):
+    # Exercise timeout accounting independently of the shorter paused-worker lifetime.
+    monkeypatch.setattr(indexer, "RECYCLE_AFTER", 60)
     fg = FakeGov(g.GENTLE)
     act = Activity()
     ix = indexer.Indexer(None, S(), governor=fg, activity=act)
@@ -530,7 +534,7 @@ def test_photo_wait_skips_paused_time_and_ends_the_reader_when_paused_long(monke
         fg.decision = g.Decision(g.PAUSED if c[0] >= 200 else g.GENTLE, "x")
         return set(), set(fs)
     monkeypatch.setattr(indexer.cf, "wait", tick)
-    assert ix._await(f, 300) is indexer.RECYCLE            # 190 s of work, then paused for a minute
+    assert ix._await(f, 300) is indexer.RECYCLE            # 190 s of work, then pauses long enough to recycle
     assert c[0] < 300
     ix.stop_ev.set()
     assert ix._await(f, 300) is None                       # stopping
@@ -788,7 +792,7 @@ def test_no_graphics_card_for_meaning_when_the_governor_says_so(monkeypatch):
 
 
 def test_manual_pause_trims_once_per_pause():
-    times = [time.time() + offset for offset in range(6)]
+    times = [time.time() + offset for offset in (0, 1, 2, 45, 46)]
     gv, _ = gov([smp(t=t) for t in times])
     trims = []
     gv._trim_on_pause = lambda: trims.append("trim")
@@ -802,7 +806,28 @@ def test_manual_pause_trims_once_per_pause():
 
     gv.resume()
     gv.tick()
+    assert gv.tick().level != g.PAUSED
     assert not gv.manually_paused
     gv.pause_for(60)
+    gv.tick()
+    assert trims == ["trim", "trim"]
+
+
+def test_automatic_pause_trims_after_grace_once_and_resets_after_resuming():
+    gv, _ = gov([smp(t=100, presentation=True), smp(t=105, presentation=True),
+                 smp(t=111, presentation=True), smp(t=115, presentation=True),
+                 smp(t=120), smp(t=160), smp(t=170, presentation=True), smp(t=181, presentation=True)])
+    trims = []
+    gv._trim_on_pause = lambda: trims.append("trim")
+    gv.tick()
+    gv.tick()
+    assert not gv.manually_paused and trims == []
+    gv.tick()
+    gv.tick()
+    assert trims == ["trim"]
+    gv.tick()
+    assert gv.tick().level != g.PAUSED
+    gv.tick()
+    assert trims == ["trim"]
     gv.tick()
     assert trims == ["trim", "trim"]
