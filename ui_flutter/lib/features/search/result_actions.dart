@@ -19,6 +19,7 @@ enum ResultAction {
   copyPath('Copy path', NbGlyph.copy, SingleActivator(LogicalKeyboardKey.keyC, control: true)),
   copyName('Copy name', NbGlyph.copy, null),
   details('Details', NbGlyph.plus, SingleActivator(LogicalKeyboardKey.space)),
+  describePhoto('Describe for search…', NbGlyph.plus, null),
   forget('Forget…', NbGlyph.close, SingleActivator(LogicalKeyboardKey.delete, shift: true));
 
   const ResultAction(this.label, this.glyph, this.shortcut);
@@ -76,6 +77,7 @@ List<Widget> resultMenuItems(
       if (a.appliesTo(result)) item(a),
     item(ResultAction.copyName),
     if (details) item(ResultAction.details),
+    if (result?.kind == 'image') item(ResultAction.describePhoto),
     if (forget) Container(height: 1, margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), color: c.line),
     if (forget) item(ResultAction.forget),
   ];

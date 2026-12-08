@@ -42,7 +42,13 @@ they're about, and tells you why each result matched.
   your Chrome, Edge, Brave, Vivaldi, Opera and Firefox history, bookmarks and downloads (and, if you choose, the site
   and user name of saved logins, never passwords) show up as results, with a Browser filter (History with dates,
   Bookmarks, Saved logins, Downloads). Local files come first, followed by labeled browser matches.
+  Try `invoice in Chrome`, `Edge history for github`, or `sites I visited in Firefox last week`.
+  Use `in my browser` to search across the browsers you have opted to index. Phrases like `the page I was reading about bicycles in Edge browsing history` also work.
   A **Settings & apps** filter shows only settings pages and apps.
+- **Photo descriptions for search.** Right-click a photo and choose **Describe for search** to add people, objects,
+  or places in your own words. A weak visual match can ask the same question in its details. A description such
+  as `Only me with a red bicycle` can be found with `photos of only me with a red bicycle`. Descriptions stay in the
+  local search index and can be replaced or removed.
 - **Close spellings.** Both search windows can surface similar filenames and installed apps when you mistype a name.
   Filename matches respect the active file filters and typed extension.
 - **USB, external and network drives** (optional). Indexed while plugged in; when you unplug one, its files

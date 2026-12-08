@@ -47,8 +47,9 @@ SOFT_KINDS = {"letter", "essay", "book", "clip", "deck", "program", "source", "s
 # 1.2.0 (browser spec §4): words that ask for the browsers' items, read only while browser data is on
 # (parse(browser_words=True)). Soft like SOFT_KINDS: when no browser item matches, search reads them as words.
 BROWSER_WORDS = [(r"\bsaved (?:logins?|passwords?)\b", "login"), (r"\b(?:passwords?|logins?) for\b", "login"),
-                 (r"\bbookmark(?:s|ed)?\b", "bookmark"), (r"\b(?:browser |browsing |web )?history\b", "history"),
-                 (r"\bvisited\b", "history")]
+                 (r"\bbookmark(?:s|ed)?\b", "bookmark"), (r"\b(?:browser |browsing |web |search )?history\b", "history"),
+                 (r"\b(?:pages?|sites?|websites?|links?) (?:i |we )?(?:visited|opened|looked at|read|browsed|was reading|had open)\b", "history"),
+                 (r"\b(?:browsing activity|recent visits|visited)\b", "history")]
 
 # The user's own folders: "in my downloads", "download folder pdf", "on the desktop", "in documents folder"
 _FOLDER_WORDS = {"download": "downloads", "downloads": "downloads", "desktop": "desktop", "documents": "documents",
@@ -108,6 +109,8 @@ class Query:
     # 1.2.0: the browser kinds asked for (browsersearch.KINDS: history, bookmark, login, download), by the words or
     # the Browser filter; files are left out then
     browser: set = field(default_factory=set)
+    browser_source: str = ""
+    personal_photo: str = ""
 
     @property
     def text(self):
@@ -134,9 +137,12 @@ class Query:
             out.append(", ".join(f"{language_label(x)} code" for x in sorted(self.langs)))
         if self.exts:
             out.append(", ".join(sorted(self.exts)))
+        if self.browser_source:
+            out.append(self.browser_source)
         if self.browser:
             from .browsersearch import KINDS, LABELS
-            out.append(", ".join(LABELS[k].lower() for k in KINDS if k in self.browser))
+            if not self.browser_source or self.browser != set(KINDS):
+                out.append(", ".join(LABELS[k].lower() for k in KINDS if k in self.browser))
         if self.when:
             out.append(self.when)
         if self.place:
@@ -364,24 +370,30 @@ def parse(text, now=None, labels=(), is_dir=None, times=True, romanized=False, f
     # "the word appreciation" says what is inside the file; it doesn't ask for Word documents
     low = re.sub(r" (?:the|a) (?:words?|phrase|term) ", " ", low)
 
+    if browser_words:
+        from . import browsersearch
+        q.browser_source, source_phrase, low = browsersearch.take_source(low)
+        if q.browser_source:
+            q.cuts.append(("browser_source", source_phrase))
+
     # "here", "this folder": the folder you were looking at in File Explorer
     # ("here" alone only at the end or after in/from/inside: "here comes the sun" is a song, not a folder)
     m = re.search(r"\b(?:in |from |inside )?(?:this folder|current folder|this directory)\b"
                   r"|\b(?:in |from |inside )(?:right )?here\b|\bhere\s*$", low)
-    if m:
+    if m and not q.browser_source:
         q.here = True
         q.cuts.append(("here", m.group(0).strip()))
         low = low[:m.start()] + " " + low[m.end():]
 
     # size: "bigger than 100 mb", "under 2mb", "big files"
     m = re.search(r"\b(?:bigger|larger|over|above|more than|greater than|at least)(?: than)? " + _SIZE, low)
-    if m:
+    if m and not q.browser_source:
         q.min_size = int(float(m.group(1)) * SIZE_UNITS[m.group(2)])
         q.size_label = f"over {m.group(1)} {m.group(2).upper()}"
         q.cuts.append(("size", m.group(0).strip()))
         low = low[:m.start()] + " " + low[m.end():]
     m = re.search(r"\b(?:smaller|under|below|less than|at most|up to)(?: than)? " + _SIZE, low)
-    if m:
+    if m and not q.browser_source:
         q.max_size = int(float(m.group(1)) * SIZE_UNITS[m.group(2)])
         q.size_label = (q.size_label + ", " if q.size_label else "") + f"under {m.group(1)} {m.group(2).upper()}"
         q.cuts.append(("size", m.group(0).strip()))
@@ -389,13 +401,13 @@ def parse(text, now=None, labels=(), is_dir=None, times=True, romanized=False, f
     # "big files", "large photos", "small pdfs": the size word goes, the kind word stays for the kinds below.
     # Big depends on the kind (a 10 MB photo is big, a 10 MB video isn't); small is the filter bar's "under 1 MB".
     m = re.search(r"\b(?:big|huge|large|bigger|larger) (" + _SIZE_NOUNS + r")\b", low)
-    if m and q.min_size is None:
+    if m and not q.browser_source and q.min_size is None:
         mb = _BIG_MB.get(WORDS.get(m.group(1)), 100)
         q.min_size, q.size_label = mb << 20, f"over {mb} MB"
         q.cuts.append(("size", m.group(0).rsplit(' ', 1)[0].strip()))
         low = low[:m.start()] + " " + low[m.end() - len(m.group(0).split()[-1]):]
     m = re.search(r"\b(?:small|tiny|little|smaller) (" + _SIZE_NOUNS + r")\b", low)
-    if m and q.max_size is None:
+    if m and not q.browser_source and q.max_size is None:
         q.max_size = 1 << 20
         q.size_label = (q.size_label + ", " if q.size_label else "") + "under 1 MB"
         q.cuts.append(("size", m.group(0).rsplit(' ', 1)[0].strip()))
@@ -463,6 +475,18 @@ def parse(text, now=None, labels=(), is_dir=None, times=True, romanized=False, f
         (dt.datetime(int(m.group(1)), 1, 1), dt.datetime(int(m.group(1)) + 1, 1, 1)), f"in {m.group(1)}"))
     take(r"\b(\d{4})-(\d{2})-(\d{2})\b", lambda m: _date(int(m.group(1)), int(m.group(2)), int(m.group(3))))
 
+    if q.browser_source:
+        # With a browser explicitly named, "pdf", "python", and similar terms belong to page titles and URLs.
+        for pattern, kind in [*BROWSER_WORDS, (r"\b(?:browser )?downloads?\b", "download")]:
+            if m := re.search(pattern, low):
+                q.browser.add(kind)
+                q.cuts.append(("browser:" + kind, m.group()))
+                low = low[:m.start()] + " " + low[m.end():]
+        if not q.browser:
+            q.browser.update(browsersearch.KINDS)
+        q.terms = [w for w in re.findall(WORD, low) if w not in STOP and w not in ASKING]
+        return q
+
     # which of the user's folders
     for pattern in FOLDER_PATTERNS:
         m = re.search(pattern, low)
@@ -508,6 +532,14 @@ def parse(text, now=None, labels=(), is_dir=None, times=True, romanized=False, f
                 q.soft.append(m.group(0).strip())
                 q.cuts.append(("browser:" + kind, m.group(0).strip()))
                 low = low[:m.start()] + " " + low[m.end():]
+
+    personal = re.search(
+        r"\b(?:photos?|pictures?|images?|pics?) (?:of|with|showing|where (?:it is|it's)) (?:(only|just) )?(?:me|myself)\b", low)
+    if personal and not q.browser:
+        q.kinds.add("image")
+        q.personal_photo = "only me" if personal.group(1) else "me"
+        q.cuts.append(("kind:image", personal.group()))
+        low = low[:personal.start()] + " " + low[personal.end():]
 
     # apps, kinds and extensions
     for phrase, joined in APP_PHRASES.items():

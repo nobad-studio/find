@@ -26,6 +26,7 @@ import '../../engine/engine_api.dart';
 import '../../engine/events.dart';
 import '../../engine/models/result.dart';
 import '../../platform/demo.dart';
+import '../../platform/timing.dart';
 import '../../platform/window.dart';
 import '../../state/search_controller.dart';
 import '../../widgets/icons.dart';
@@ -36,7 +37,6 @@ import '../search/result_actions.dart';
 import '../search/result_tile.dart' show WhyChip;
 import '../search/smart_search.dart';
 import '../../state/suggest_controller.dart';
-import '../../widgets/glass.dart';
 import '../../widgets/menu_glass.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/smooth_scroll.dart';
@@ -56,6 +56,7 @@ class _BarWindowState extends State<BarWindow> {
   late final FindController find = FindController(widget.engine, channel: 'bar');
   final scroll = SmoothScrollController(); // wheel notches glide
   (int, int)? _followed;
+  int _measuredAnswer = 0;
   final box = GhostTextController();
   late final SuggestController sug = SuggestController(widget.engine, channel: 'bar');
   final focus = FocusNode(debugLabel: 'bar box');
@@ -100,6 +101,7 @@ class _BarWindowState extends State<BarWindow> {
     });
     find.addListener(_fit);
     find.addListener(_follow);
+    find.addListener(_measure);
     _shows = widget.engine.events.listen((e) {
       if (e is ShowEvent && e.what == 'bar') show();
       if (e is QuittingEvent) widget.window.close();
@@ -174,6 +176,17 @@ class _BarWindowState extends State<BarWindow> {
     }
     final rows = overflows ? BarSize.maxRows : headers + resultRows;
     return rows.clamp(BarSize.previewRows + filterRows, BarSize.maxRows);
+  }
+
+  void _measure() {
+    final serial = find.serial;
+    if (serial == _measuredAnswer) return;
+    _measuredAnswer = serial;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_visible || find.serial != serial || !find.answerCurrent) return;
+      recordTiming('bar keystroke-to-paint ms=${find.sinceKeystroke.inMilliseconds} '
+          'rpc_ms=${find.lastMs} engine_ms=${find.answer.ms} results=${find.results.length}');
+    });
   }
 
   /// ↑/↓ moved the selection: scroll the list so the selected row is in view (every row is BarSize.row tall).
@@ -306,7 +319,7 @@ class _BarWindowState extends State<BarWindow> {
     }
   }
 
-  /// The bar's content opens with a quick fade and settle, and fades before the window hides.
+  /// Fade out before hiding the window.
   bool _open = true;
   Timer? _hiding;
 
@@ -341,7 +354,7 @@ class _BarWindowState extends State<BarWindow> {
       ResultAction.copyPath => await find.copySelected(),
       ResultAction.copyName => await find.copyNameSelected(),
       ResultAction.forget => await _forget(),
-      ResultAction.details => false,
+      ResultAction.details || ResultAction.describePhoto => false,
     };
     if (ok && (a == ResultAction.open || a == ResultAction.openWith || a == ResultAction.reveal)) hide();
     if (mounted) setState(() {});
@@ -433,14 +446,9 @@ class _BarWindowState extends State<BarWindow> {
     find.clearFilters();
     _quiet = false;
     sug.close();
-    setState(() => _open = false);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) setState(() => _open = true);
-    });
-
-    _rows = -1;
+    setState(() => _open = true);
     widget.window.showBar();
-    _fit();
+    _rows = 0; // showBar already positions the empty bar at this height.
     focus.requestFocus();
     unawaited(widget.engine.uiShown('bar').catchError((Object _) {}));
   }
@@ -514,11 +522,12 @@ class _BarWindowState extends State<BarWindow> {
   }
 
   Widget _frame(NbColors c) {
-    // a frosted pill: Windows' Acrylic behind the window does the blur; the glass adds the tint and the rim
-    return Glass(
-      level: GlassLevel.panel,
-      radius: BarSize.field / 2,
-      fill: c.glass ? c.canvas : c.surface, // 0.9.5: the main window's see-through tint, not the denser panel
+    // Match the radius of the native popup and share the same surface across input and results.
+    final radius = BorderRadius.circular(BarSize.field / 2);
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: c.glass ? c.canvas : c.surface, borderRadius: radius),
+      foregroundDecoration: BoxDecoration(border: Border.all(color: c.line2), borderRadius: radius),
       child: MenuAnchor(
         controller: _menu,
         menuChildren: MenuGlass.wrap(_menuItems),
@@ -698,7 +707,7 @@ class _BarWindowState extends State<BarWindow> {
   }
 }
 
-class _Field extends StatefulWidget {
+class _Field extends StatelessWidget {
   const _Field({
     required this.box,
     required this.focus,
@@ -715,49 +724,23 @@ class _Field extends StatefulWidget {
   final void Function(Offset globalPosition) onMark;
 
   @override
-  State<_Field> createState() => _FieldState();
-}
-
-class _FieldState extends State<_Field> {
-  @override
-  void initState() {
-    super.initState();
-    widget.focus.addListener(_changed);
-  }
-
-  void _changed() => setState(() {});
-
-  @override
-  void dispose() {
-    widget.focus.removeListener(_changed);
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final c = NbColors.of(context);
-    final focused = widget.focus.hasFocus;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+      padding: const EdgeInsets.fromLTRB(10, 2, 10, 0),
       child: Stack(
         children: [
           Positioned.fill(
             bottom: 13,
-            child: AnimatedContainer(
-              duration: NbMotion.of(context, NbMotion.fast),
+            child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                borderRadius: NbRadius.controlAll,
-                color: c.panel,
-                border: Border.all(color: focused && !c.smoke ? c.orangeA(.6) : c.line2),
-              ),
               child: Row(
                 children: [
                   Builder(
                     builder: (ctx) => Pressable(
                       onTap: () {
                         final b = ctx.findRenderObject() as RenderBox?;
-                        widget.onMark(b == null ? Offset.zero : b.localToGlobal(Offset(0, b.size.height + 6)));
+                        onMark(b == null ? Offset.zero : b.localToGlobal(Offset(0, b.size.height + 6)));
                       },
                       semanticLabel: 'NOBAD Find menu',
                       tooltip: 'NOBAD Find menu',
@@ -772,7 +755,7 @@ class _FieldState extends State<_Field> {
                   ),
                   const SizedBox(width: 12),
                   SearchingRing(
-                    searching: widget.find.searching,
+                    searching: find.searching,
                     color: c.smoke ? c.text : c.orange,
                     size: 17,
                     child: NbIcon(NbGlyph.search, size: 17, color: c.smoke ? c.text : c.orange),
@@ -781,8 +764,8 @@ class _FieldState extends State<_Field> {
                   Expanded(
                     child: RepaintBoundary(
                       child: TextField(
-                        controller: widget.box,
-                        focusNode: widget.focus,
+                        controller: box,
+                        focusNode: focus,
                         autofocus: true,
                         cursorColor: c.orange,
                         textInputAction: TextInputAction.search,
@@ -798,15 +781,15 @@ class _FieldState extends State<_Field> {
                     ),
                   ),
                   ListenableBuilder(
-                    listenable: widget.box,
-                    builder: (context, _) => widget.box.text.isEmpty
+                    listenable: box,
+                    builder: (context, _) => box.text.isEmpty
                         ? const SizedBox.shrink()
                         : Pressable(
                             tooltip: 'Clear search',
                             semanticLabel: 'Clear search',
                             onTap: () {
-                              widget.box.clear();
-                              widget.focus.requestFocus();
+                              box.clear();
+                              focus.requestFocus();
                             },
                             builder: (context, state) => Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -815,13 +798,13 @@ class _FieldState extends State<_Field> {
                           ),
                   ),
                   ListenableBuilder(
-                    listenable: widget.find,
+                    listenable: find,
                     builder: (context, _) => NbChipButton(
                       'Filters',
                       icon: NbGlyph.sliders,
-                      on: widget.filtersOpen || !widget.find.filters.isEmpty,
+                      on: filtersOpen || !find.filters.isEmpty,
                       tooltip: 'Filters (Alt+F)',
-                      onTap: widget.onFilters,
+                      onTap: onFilters,
                     ),
                   ),
                 ],
@@ -833,11 +816,11 @@ class _FieldState extends State<_Field> {
             bottom: 0,
             child: IgnorePointer(
               child: ListenableBuilder(
-                listenable: widget.find,
-                builder: (context, _) => widget.find.results.isEmpty
+                listenable: find,
+                builder: (context, _) => find.results.isEmpty
                     ? const SizedBox.shrink()
-                    : widget.find.notice.isNotEmpty
-                    ? Text(widget.find.notice, style: NbType.text(NbSize.micro, c.warn))
+                    : find.notice.isNotEmpty
+                    ? Text(find.notice, style: NbType.text(NbSize.micro, c.warn))
                     : Text(
                         'Enter opens · Ctrl+Enter shows in folder · Alt+Enter full window · Esc hides',
                         style: NbType.text(NbSize.micro - .5, c.dim),

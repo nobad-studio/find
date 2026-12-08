@@ -100,6 +100,9 @@ final class _MONITORINFO extends Struct {
 class Win32Window implements WindowControl {
   Win32Window._();
 
+  Timer? _restoreGpuCache;
+  Timer? _trimWorkingSet;
+
   static WindowControl create() => Platform.isWindows ? Win32Window._() : const NoWindow();
 
   static final _u32 = DynamicLibrary.open('user32.dll');
@@ -187,8 +190,16 @@ class Win32Window implements WindowControl {
     if (hwnd == 0) return;
     _showAsync(hwnd, _swHide);
     _gpuCache(0); // nothing to draw while hidden: give the GPU memory back
-    Future<void>.delayed(const Duration(milliseconds: 120), () => _gpuCache(shownCacheBytes));
-    Future<void>.delayed(const Duration(milliseconds: 300), () => _emptyWorkingSet(_currentProcess()));
+    _restoreGpuCache?.cancel();
+    _trimWorkingSet?.cancel();
+    _restoreGpuCache = Timer(const Duration(milliseconds: 120), () => _gpuCache(shownCacheBytes));
+    _trimWorkingSet = Timer(const Duration(milliseconds: 300), () => _emptyWorkingSet(_currentProcess()));
+  }
+
+  void _restoreAfterHide() {
+    if (_restoreGpuCache?.isActive ?? false) _gpuCache(shownCacheBytes);
+    _restoreGpuCache?.cancel();
+    _trimWorkingSet?.cancel();
   }
 
   @override
@@ -209,6 +220,7 @@ class Win32Window implements WindowControl {
   @override
   void showBar() {
     if (hwnd == 0) return;
+    _restoreAfterHide();
     using((arena) {
       final pt = arena<_POINT>();
       _cursor(pt);
@@ -230,6 +242,7 @@ class Win32Window implements WindowControl {
   @override
   void front() {
     if (hwnd == 0) return;
+    _restoreAfterHide();
     _showAsync(hwnd, _swRestore);
     _setPos(hwnd, 0, 0, 0, 0, 0, _noMove | _noSize | _noZOrder | _showWindow | _async);
     _setForeground(hwnd);

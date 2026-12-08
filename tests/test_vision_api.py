@@ -521,6 +521,8 @@ def test_keep_stores_vdesc_and_it_goes_with_the_file(env):
 def test_keep_with_empty_text_forgets(env):
     a, s, fid = env["a"], env["s"], env["ids"]["dog.jpg"]
     a.vision_keep(fid, "a brown dog")
+    assert not a.vision_keep(fid, "\u202e")["ok"]
+    assert s.kept_description(fid)["text"] == "a brown dog"
     assert a.vision_keep(fid, "  ") == {"ok": True, "error": "", "kept": False}
     assert s.kept_description(fid) is None and s.q("SELECT count(*) FROM chunks WHERE file_id=?", (fid,)) == [(0,)]
 
@@ -1055,3 +1057,17 @@ def test_real_qwen_deeper_answer_inside_the_workers_job(tmp_path):
     assert got["budget_mb"] == need and got["job_commit_limit_mb"] == got["base_limit_mb"] + need
     assert got["limit_after_mb"] == got["base_limit_mb"]                       # back down once it has gone
     assert got["checks"] > 0
+
+
+def test_personal_photo_query_uses_kept_description_only(env):
+    a, s, ids = env["a"], env["s"], env["ids"]
+    assert a.vision_keep(ids["dog.jpg"], "Only me with a red bicycle")["ok"]
+    assert a.vision_keep(ids["sea.jpg"], "Me and Alex at the beach")["ok"]
+    s.set_text(ids["sign.jpg"], 5.0, ["ONLY ME"])
+    rows = search.search(s, "photos of just me with a red bicycle")["results"]
+    assert [r["id"] for r in rows] == [ids["dog.jpg"]]
+    assert search.KEPT_MATCH in rows[0]["why"]
+    rows = search.search(s, "photos of me")["results"]
+    assert {r["id"] for r in rows} == {ids["dog.jpg"], ids["sea.jpg"]}
+    assert a.vision_keep(ids["dog.jpg"], "")["ok"]
+    assert not search.search(s, "photos of only me")["results"]

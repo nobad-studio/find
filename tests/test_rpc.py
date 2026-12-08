@@ -729,3 +729,38 @@ def test_the_cheap_status_beat_is_never_refused_or_delayed(served):
     finally:
         gate.set()
         c.close()
+
+
+@win_only
+def test_search_can_rank_while_all_preview_workers_are_busy(served):
+    rpc, name, api = served
+    release_previews = threading.Event()
+    previews_running = threading.Barrier(5)
+    search_started = threading.Event()
+    search = api.search
+
+    def thumbnail(_id):
+        previews_running.wait(10)
+        release_previews.wait(10)
+        return {"url": ""}
+
+    def rank(*args, **kwargs):
+        search_started.set()
+        return search(*args, **kwargs)
+
+    api.thumbnail = thumbnail
+    api.search = rank
+    c = Client(name)
+    try:
+        for rid in range(4):
+            c.send({"jsonrpc": "2.0", "id": rid, "method": "thumbnail", "params": {"id": rid + 1}})
+        previews_running.wait(10)
+        c.send({"jsonrpc": "2.0", "id": 99, "method": "search", "params": {"text": "report", "channel": "bar"}})
+        assert search_started.wait(5), "Ranking waited for a preview worker"
+        bar = c.reply(99)["result"]
+        c.send({"jsonrpc": "2.0", "id": 100, "method": "search", "params": {"text": "report", "channel": "main"}})
+        assert c.reply(100)["result"]["results"] == bar["results"]
+        assert bar["results"][0]["id"] == 7
+    finally:
+        release_previews.set()
+        c.close()

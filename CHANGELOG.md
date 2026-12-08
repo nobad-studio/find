@@ -1,5 +1,21 @@
 # NOBAD Find changelog
 
+## 1.3.3 · 2026-12-08
+
+### Added
+
+- Search your opted-in browser history by browser name or natural phrases, such as “invoice in Chrome” and “sites I visited in Firefox last week.”
+- Describe a photo for search from its result menu or when Find asks about an uncertain visual match. Saved descriptions support searches such as “photos of only me with a red bicycle” and stay in the encrypted local index.
+
+### Changed
+
+- The shortcut input, results and preview share one rounded surface.
+- The main window and shortcut use dedicated search workers, so previews and autocomplete leave workers available for ranking.
+
+### Fixed
+
+- The shortcut opens immediately and cancels a pending memory trim when reopened.
+
 ## 1.3.2 · 2026-12-07
 
 ### Fixed

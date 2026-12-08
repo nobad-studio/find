@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nobad_find/engine/engine_api.dart';
 import 'package:nobad_find/engine/events.dart';
 import 'package:nobad_find/engine/models/models_info.dart';
+import 'package:nobad_find/engine/models/result.dart';
 import 'package:nobad_find/features/search/talk_panel.dart';
 import 'package:nobad_find/widgets/controls.dart';
 
@@ -37,6 +38,23 @@ Future<void> ask(WidgetTester tester, String q) async {
 }
 
 void main() {
+  testWidgets('weak photo match asks for optional feedback and saves the typed description', (tester) async {
+    final engine = FakeEngine(files: const [
+      FileResult(id: 11, name: 'beach.jpg', kind: 'image', weak: true, why: ['the picture may show it']),
+    ]);
+    await openPhoto(tester, engine: engine, words: 'beach');
+    expect(find.text('Who or what is in this photo?'), findsOneWidget);
+    expect(engine.kept, isEmpty);
+    await tester.tap(find.text('Describe for search…'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Photo description'), 'Only me at the beach');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(engine.kept, {11: 'Only me at the beach'});
+    expect(find.text('Description saved for search.'), findsOneWidget);
+  });
+
   testWidgets('describe streams into the answer', (tester) async {
     final e = await openPhoto(tester);
     await describe(tester);

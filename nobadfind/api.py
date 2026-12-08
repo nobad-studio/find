@@ -1844,6 +1844,8 @@ class Api:
             return {"ok": False, "error": "The description must be text."}
         t = prompts.clean_text(text, MAX_KEPT)
         if not t:
+            if text.strip():
+                return {"ok": False, "error": "Enter a description with visible text."}
             self._store.forget_description(file_id)
             return {"ok": True, "error": "", "kept": False}
         model = self._talk.kept_model(file_id, t) if self._talk is not None else ""

@@ -41,6 +41,7 @@ import 'home_view.dart';
 import '../../platform/timing.dart';
 import '../../state/typed_filters.dart';
 import '../../widgets/controls.dart';
+import 'photo_feedback.dart';
 import 'result_actions.dart';
 import 'preview_strip.dart';
 import 'result_tile.dart';
@@ -388,6 +389,9 @@ class _SearchScreenState extends State<SearchScreen> {
         unawaited(s.find.copyNameSelected());
       case ResultAction.details:
         setState(() => _sheet = true);
+      case ResultAction.describePhoto:
+        final photo = s.find.current;
+        if (photo?.kind == 'image') unawaited(describePhotoForSearch(context, s.engine, photo!));
       case ResultAction.forget:
         unawaited(_forget());
     }

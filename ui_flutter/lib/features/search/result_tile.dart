@@ -21,6 +21,7 @@ import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/smooth_scroll.dart';
 import '../../state/talk_controller.dart';
+import 'photo_feedback.dart';
 import 'result_actions.dart';
 import 'talk_panel.dart';
 
@@ -463,6 +464,10 @@ class DetailPane extends StatelessWidget {
                       ),
                       if (talk != null && r.kind == 'image') ...[
                         const SizedBox(height: 16),
+                        if (r.weak && r.why.contains('the picture may show it')) ...[
+                          PhotoFeedback(key: ValueKey(r.id), engine: engine, photo: r),
+                          const SizedBox(height: 12),
+                        ],
                         TalkPanel(talk: talk!, photo: r, others: [for (final o in otherPhotos) if (o.id != r.id) o]),
                       ],
                     ],
