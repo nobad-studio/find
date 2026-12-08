@@ -61,6 +61,7 @@ they're about, and tells you why each result matched.
   presentations and during calls. Its worker processes run at low CPU, memory and disk priority inside one Windows job, so
   quitting or a crash ends every one of them; a watchdog ends its own stuck or oversized workers.
   Settings → Performance has a goal (1.2): Quiet, Balanced or Fast.
+  Manual and sustained automatic pauses release idle models and recycle indexing workers. Search stays available.
 - **Full transparency.** The Indexing page shows each phase with progress and time left, NOBAD Find's own CPU,
   memory, disk and graphics use per process, every model (size, licence, in memory or not, CPU or GPU) and
   every decision it made.
@@ -71,7 +72,8 @@ they're about, and tells you why each result matched.
   Closing the window (or Esc) stops indexing and every worker; one small idle process stays so the hotkey works.
   **Settings → Performance → Keep indexing in the background** keeps indexing after closing; **Settings → About →
   Quit** stops it completely.
-- **Quick find bar** on **Ctrl+Shift+Space** by default. The rounded floating bar scrolls through the results and previews the selected file. Its compact preview can show a thumbnail alongside a matching excerpt.
+- **Quick find bar** on **Ctrl+Shift+Space** by default. The floating bar expands from a pill into a rounded results panel and previews the selected file. Its compact preview can show a thumbnail alongside a matching excerpt.
+  If the search engine stops, the main window offers **Restart engine**.
   **Alt+F** opens the same filters as the main window. Enter opens a result, Ctrl+Enter shows it in its folder,
   and Alt+Enter sends the query and filters to the full window. Esc dismisses the bar after closing suggestions or filters.
 - **Three looks (1.2):** Classic, Minimal ice and Nocturne (Settings → General → Theme style), all see-through over

@@ -506,8 +506,13 @@ def run(stop=None, open_ui=None, lock=None):
                                                          "release_talk")},
                         keep_models=lambda: bool(settings.get("models_stay_loaded")))
     apps = AppMemory(store)
+    def trim_on_pause():
+        hooks["release"]()
+        winapi.trim_working_set()
+
     governor = Governor(settings, apps, activity, watchdog=watchdog, release_idle=hooks["release_idle"],
-                        release_models=hooks["release_all"], plan=hooks["plan"], drives=hooks["drives"])
+                        release_models=hooks["release_all"], plan=hooks["plan"], drives=hooks["drives"],
+                        trim_on_pause=trim_on_pause)
     late["governor"] = governor
     measure = measure_overrides(os.environ)
     if measure["level"]:

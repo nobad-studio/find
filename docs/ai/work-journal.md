@@ -80,3 +80,12 @@ Settings → Models & languages → Model storage now offers **Clean up unfinish
 
 - Search calls run on a dedicated RPC pool, separate from autocomplete, preview and general requests. Both windows still use the same query parsing, filters, search channels and ranking. A Windows named-pipe regression test holds all four general workers on thumbnails and verifies that a shortcut search answers before those workers are released.
 - The shortcut uses one rounded surface for the search field, results and preview. Its Flutter clip follows the radius of the native popup. The input shares the outer surface, with no inset fill or border.
+
+## Windows popup, manual pause and engine recovery
+
+- Captured the installed 1.3.3 popup on Windows and inspected it in Codex Desktop. The expanded popup used a rounded native region, but the radius was only 26 logical pixels. The expanded popup now uses a 44 px radius in Dart and Win32. The compact field remains a pill.
+- Manual Pause releases idle model sessions, trims the engine working set once and gives indexing workers a short grace period before recycling them. The on-disk index and searchable vectors stay available. Opening a window during manual Pause skips proactive model loading.
+- A connected UI that loses the engine shows a restart banner. The restart button starts the installed sibling engine and the authenticated pipe reconnects the open app.
+
+- A native screen capture showed that the DWM Acrylic surface still filled the rectangle outside the custom shortcut corners even with an active rounded window region. The shortcut now uses an opaque theme surface and disables DWM Acrylic and Mica for its window.
+- Sustained automatic pauses also release idle models and trim the engine working set once. Automatic pauses give in-flight indexing work ten seconds before recycling workers, and the search window skips proactive model warm-up while either type of pause is active.

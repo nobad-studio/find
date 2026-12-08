@@ -19,6 +19,7 @@ from . import notify, winapi
 from .log import log
 
 FULL, GENTLE, LIGHT, PAUSED = "full", "gentle", "light", "paused"
+PAUSE_MEMORY_GRACE = 10         # seconds before shedding memory on a sustained automatic pause
 ORDER = [PAUSED, LIGHT, GENTLE, FULL]
 CPU_CAP = {FULL: None, GENTLE: 35, LIGHT: 15, PAUSED: 5}
 ECO_LEVELS = (LIGHT, PAUSED)        # workers in efficiency mode (EcoQoS)
@@ -502,7 +503,7 @@ class _SafeApps:
 
 class Governor(threading.Thread):
     def __init__(self, settings, apps, activity, sense=None, every=2.0, jobs=None, watchdog=None,
-                 release_idle=None, eco=None, release_models=None, plan=None, drives=None):
+                 release_idle=None, eco=None, release_models=None, plan=None, drives=None, trim_on_pause=None):
         super().__init__(daemon=True, name="governor")
         self.settings, self.activity = settings, activity
         self.apps = _SafeApps(apps)                 # a store error must never stop the governor
@@ -534,6 +535,10 @@ class Governor(threading.Thread):
         self._last = None                        # the newest sample (busy_with)
         self._paused_since = None                # (since, reason) of a pause that isn't the user's own break
         self._pause_told = False                 # that pause was already worth a notification
+        self._trim_on_pause = trim_on_pause
+        self.manually_paused = False
+        self._memory_pause_since = None
+        self._pause_trimmed = False
 
     # ---------- control ----------
     def pause_for(self, seconds):
@@ -605,6 +610,7 @@ class Governor(threading.Thread):
                 workers.set_cpu_cap(CPU_CAP[d.level])
             self.activity.add("level", d.reason)
         self.decision = d
+        self.manually_paused = d.level == PAUSED and s.t < self.brain.pause_until
         try:
             self.limits = op_limits(d.level, self._plan() if self._plan is not None else None, s, d, self.settings)
         except Exception as e:
@@ -633,6 +639,17 @@ class Governor(threading.Thread):
                 self.release_idle()
         except Exception as e:
             log(f"releasing idle models failed: {type(e).__name__}", "warn")
+        if d.level != PAUSED:
+            self._memory_pause_since, self._pause_trimmed = None, False
+        elif self._memory_pause_since is None:
+            self._memory_pause_since = s.t
+        if (self._memory_pause_since is not None and not self._pause_trimmed and self._trim_on_pause is not None
+                and (self.manually_paused or s.t - self._memory_pause_since >= PAUSE_MEMORY_GRACE)):
+            self._pause_trimmed = True
+            try:
+                self._trim_on_pause()
+            except Exception as e:
+                log(f"pause memory cleanup failed: {type(e).__name__}", "warn")
         return d
 
     def _let_models_go(self, s):

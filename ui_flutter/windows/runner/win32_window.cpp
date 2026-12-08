@@ -353,7 +353,9 @@ Win32Window::MessageHandler(HWND hwnd,
       RECT rect = GetClientArea();
       if (popup_ && rect.right > 0 && rect.bottom > 0) {
         // Clip the native acrylic surface as well as Flutter's content.
-        const int diameter = MulDiv(52, DpiFor(hwnd), 96);
+        // Match Dart's 44 logical pixel radius. The compact bar remains a pill.
+        const int expanded = MulDiv(88, DpiFor(hwnd), 96);
+        const int diameter = rect.bottom < expanded ? rect.bottom : expanded;
         HRGN region = CreateRoundRectRgn(0, 0, rect.right + 1, rect.bottom + 1,
                                          diameter, diameter);
         if (region && !SetWindowRgn(hwnd, region, TRUE)) DeleteObject(region);
