@@ -101,10 +101,20 @@ class KindBadge extends StatelessWidget {
 }
 
 class ResultThumb extends StatefulWidget {
-  const ResultThumb({super.key, required this.engine, required this.result, this.size = 56, this.loadDelay = Duration.zero});
+  const ResultThumb({
+    super.key,
+    required this.engine,
+    required this.result,
+    this.size = 56,
+    this.height,
+    this.fit = BoxFit.cover,
+    this.loadDelay = Duration.zero,
+  });
   final EngineApi engine;
   final FileResult result;
   final double size;
+  final double? height;
+  final BoxFit fit;
   final Duration loadDelay;
 
   @override
@@ -159,6 +169,9 @@ class _ResultThumbState extends State<ResultThumb> {
     final b = _bytes;
     final s = widget.size;
     if (b == null) {
+      if (widget.height case final height?) {
+        return SizedBox(width: s, height: height, child: Center(child: KindBadge(widget.result.kind)));
+      }
       // big (the detail pane): the kind fills the frame; small: a badge at the top left of its slot
       return s >= 96
           ? KindBadge(widget.result.kind, size: s)
@@ -170,7 +183,7 @@ class _ResultThumbState extends State<ResultThumb> {
     final px = (s * MediaQuery.devicePixelRatioOf(context)).round();
     return Container(
       width: s,
-      height: s,
+      height: widget.height ?? s,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: c.shadow,
@@ -179,7 +192,7 @@ class _ResultThumbState extends State<ResultThumb> {
       ),
       child: Image.memory(
         b,
-        fit: BoxFit.cover,
+        fit: widget.fit,
         cacheWidth: px,
         gaplessPlayback: true,
         errorBuilder: (_, _, _) => KindBadge(widget.result.kind),

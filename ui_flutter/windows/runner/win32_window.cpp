@@ -3,6 +3,8 @@
 #include <dwmapi.h>
 #include <flutter_windows.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cwchar>
 
 #include "resource.h"
@@ -41,6 +43,30 @@ bool PlacementKept() {
 UINT DpiFor(HWND hwnd) {
   const UINT dpi = GetDpiForWindow(hwnd);
   return dpi == 0 ? 96 : dpi;
+}
+
+// Windows regions are binary. Keep the interactive window inside the curve and
+// give the boundary pixels alpha in an owned, mouse-transparent layered window.
+DWORD EdgePixel(DWORD rgb, unsigned alpha) {
+  const auto premultiply = [alpha](DWORD component) {
+    return (component * alpha + 127) / 255;
+  };
+  return (alpha << 24) | (premultiply((rgb >> 16) & 255) << 16) |
+         (premultiply((rgb >> 8) & 255) << 8) | premultiply(rgb & 255);
+}
+
+void DisablePopupFrame(HWND hwnd) {
+  const DWMNCRENDERINGPOLICY policy = DWMNCRP_DISABLED;
+  DwmSetWindowAttribute(hwnd, DWMWA_NCRENDERING_POLICY, &policy, sizeof(policy));
+  const BOOL disable_transitions = TRUE;
+  DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED,
+                        &disable_transitions, sizeof(disable_transitions));
+  const DWORD square = 1;  // DWMWCP_DONOTROUND
+  const DWORD no_color = 0xFFFFFFFE;  // DWMWA_COLOR_NONE
+  DwmSetWindowAttribute(hwnd, 33, &square, sizeof(square));
+  DwmSetWindowAttribute(hwnd, 34, &no_color, sizeof(no_color));
+  const DWORD no_backdrop = 1;  // DWMSBT_NONE
+  DwmSetWindowAttribute(hwnd, 38, &no_backdrop, sizeof(no_backdrop));
 }
 
 // The frame around a client area of this style at this DPI.
@@ -250,8 +276,7 @@ bool Win32Window::Create(const std::wstring& title,
     PlaceMain(window, size.width, size.height, style, ex_style);
   }
   if (popup_) {
-    const DWORD corner = 2;  // DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND (Windows 11)
-    DwmSetWindowAttribute(window, 33, &corner, sizeof(corner));
+    DisablePopupFrame(window);
   }
 
   return OnCreate();
@@ -327,12 +352,46 @@ Win32Window::MessageHandler(HWND hwnd,
       break;
 
     case WM_DESTROY:
+      if (popup_edge_) DestroyWindow(popup_edge_);
+      popup_edge_ = nullptr;
+      edge_size_ = {};
       window_handle_ = nullptr;
       Destroy();
       if (quit_on_close_) {
         PostQuitMessage(0);
       }
       return 0;
+
+    case WM_APP + 42:  // Shortcut surface RGB and transparency from Dart.
+      if (popup_) {
+        const DWORD rgb = static_cast<DWORD>(wparam) & 0xFFFFFF;
+        const BYTE opacity = lparam == 0 ? 255 : 232;
+        if (rgb != popup_rgb_ || opacity != popup_opacity_) {
+          popup_rgb_ = rgb;
+          popup_opacity_ = opacity;
+          edge_size_ = {};
+          const LONG_PTR style = GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+          if (opacity != 255 || (style & WS_EX_LAYERED)) {
+            SetWindowLongPtr(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED);
+            SetLayeredWindowAttributes(hwnd, 0, opacity, LWA_ALPHA);
+          }
+          SyncPopupEdge(hwnd);
+        }
+      }
+      return 0;
+
+    case WM_WINDOWPOSCHANGED: {
+      const LRESULT result = DefWindowProc(hwnd, message, wparam, lparam);
+      if (popup_) {
+        const auto* pos = reinterpret_cast<const WINDOWPOS*>(lparam);
+        if ((pos->flags & (SWP_NOSIZE | SWP_NOMOVE)) !=
+                (SWP_NOSIZE | SWP_NOMOVE) ||
+            (pos->flags & (SWP_SHOWWINDOW | SWP_HIDEWINDOW))) {
+          SyncPopupEdge(hwnd);
+        }
+      }
+      return result;
+    }
 
     case WM_DPICHANGED: {
       auto newRectSize = reinterpret_cast<RECT*>(lparam);
@@ -351,15 +410,6 @@ Win32Window::MessageHandler(HWND hwnd,
         return 0;
       }
       RECT rect = GetClientArea();
-      if (popup_ && rect.right > 0 && rect.bottom > 0) {
-        // Clip the native acrylic surface as well as Flutter's content.
-        // Match Dart's 44 logical pixel radius. The compact bar remains a pill.
-        const int expanded = MulDiv(88, DpiFor(hwnd), 96);
-        const int diameter = rect.bottom < expanded ? rect.bottom : expanded;
-        HRGN region = CreateRoundRectRgn(0, 0, rect.right + 1, rect.bottom + 1,
-                                         diameter, diameter);
-        if (region && !SetWindowRgn(hwnd, region, TRUE)) DeleteObject(region);
-      }
       if (child_content_ != nullptr) {
         // Size and position the child window.
         MoveWindow(child_content_, rect.left, rect.top, rect.right - rect.left,
@@ -376,10 +426,109 @@ Win32Window::MessageHandler(HWND hwnd,
 
     case WM_DWMCOLORIZATIONCOLORCHANGED:
       UpdateTheme(hwnd);
+      if (popup_) DisablePopupFrame(hwnd);
       return 0;
   }
 
   return DefWindowProc(window_handle_, message, wparam, lparam);
+}
+
+void Win32Window::SyncPopupEdge(HWND hwnd) {
+  if (updating_edge_) return;
+  if (!IsWindowVisible(hwnd)) {
+    if (popup_edge_) DestroyWindow(popup_edge_);
+    popup_edge_ = nullptr;
+    edge_size_ = {};
+    return;
+  }
+  RECT bounds{};
+  if (!GetWindowRect(hwnd, &bounds)) return;
+  const LONG width = bounds.right - bounds.left;
+  const LONG height = bounds.bottom - bounds.top;
+  if (width < 2 || height < 2) return;
+  const UINT dpi = DpiFor(hwnd);
+  if (width == edge_size_.cx && height == edge_size_.cy && dpi == edge_dpi_) {
+    if (popup_edge_) {
+      SetWindowPos(popup_edge_, nullptr, bounds.left, bounds.top, 0, 0,
+                   SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE);
+    }
+    return;
+  }
+
+  updating_edge_ = true;
+  if (!popup_edge_) {
+    popup_edge_ = CreateWindowExW(
+        WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+        L"STATIC", nullptr, WS_POPUP, 0, 0, 0, 0, hwnd, nullptr,
+        GetModuleHandle(nullptr), nullptr);
+    if (popup_edge_) DisablePopupFrame(popup_edge_);
+  }
+  const double radius = std::min({44.0 * dpi / 96.0, width / 2.0, height / 2.0});
+  HRGN core = CreateRectRgn(0, 0, 0, 0);
+  HRGN band = CreateRectRgn(0, 0, 0, 0);
+  BITMAPINFO bitmap{};
+  bitmap.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+  bitmap.bmiHeader.biWidth = width;
+  bitmap.bmiHeader.biHeight = -height;
+  bitmap.bmiHeader.biPlanes = 1;
+  bitmap.bmiHeader.biBitCount = 32;
+  bitmap.bmiHeader.biCompression = BI_RGB;
+  void* bits = nullptr;
+  const HDC dc = CreateCompatibleDC(nullptr);
+  const HBITMAP dib = dc ? CreateDIBSection(dc, &bitmap, DIB_RGB_COLORS, &bits,
+                                           nullptr, 0) : nullptr;
+  bool blended = false;
+  if (popup_edge_ && core && band && dib && bits) {
+    auto* pixels = static_cast<DWORD*>(bits);
+    std::fill_n(pixels, static_cast<size_t>(width) * height, 0);
+    const double r2 = radius * radius;
+    for (LONG y = 0; y < height; ++y) {
+      const LONG from_edge = std::min(y, height - 1 - y);
+      const double dy = std::max(0.0, radius - from_edge);
+      const LONG inset = std::min(width / 2, static_cast<LONG>(
+          std::ceil(radius - std::sqrt(std::max(0.0, r2 - dy * dy)))));
+      SetRectRgn(band, inset, y, width - inset, y + 1);
+      CombineRgn(core, core, band, RGN_OR);
+      for (LONG x = 0; x < inset; ++x) {
+        const double near_x = std::max(0.0, radius - x - 1.0);
+        const double near_y = std::max(0.0, dy - 1.0);
+        if (near_x * near_x + near_y * near_y >= r2) continue;
+        unsigned covered = 0;
+        constexpr int kSamples = 8;
+        for (int sy = 0; sy < kSamples; ++sy) {
+          const double sample_y = std::max(0.0, dy - (sy + 0.5) / kSamples);
+          for (int sx = 0; sx < kSamples; ++sx) {
+            const double sample_x = std::max(0.0, radius - x - (sx + 0.5) / kSamples);
+            if (sample_x * sample_x + sample_y * sample_y <= r2) ++covered;
+          }
+        }
+        const DWORD color = EdgePixel(popup_rgb_, covered * 255 / (kSamples * kSamples));
+        pixels[static_cast<size_t>(y) * width + x] = color;
+        pixels[static_cast<size_t>(y) * width + width - 1 - x] = color;
+      }
+    }
+    const HGDIOBJ previous = SelectObject(dc, dib);
+    POINT destination{bounds.left, bounds.top}, source{};
+    SIZE size{width, height};
+    BLENDFUNCTION blend{AC_SRC_OVER, 0, popup_opacity_, AC_SRC_ALPHA};
+    blended = UpdateLayeredWindow(popup_edge_, nullptr, &destination, &size, dc,
+                                  &source, 0, &blend, ULW_ALPHA) &&
+              SetWindowRgn(hwnd, core, TRUE);
+    SelectObject(dc, previous);
+  }
+  if (!blended) {
+    if (core) DeleteObject(core);
+    const int diameter = static_cast<int>(std::round(2 * radius));
+    HRGN fallback = CreateRoundRectRgn(0, 0, width + 1, height + 1, diameter, diameter);
+    if (fallback && !SetWindowRgn(hwnd, fallback, TRUE)) DeleteObject(fallback);
+  }
+  if (popup_edge_) ShowWindow(popup_edge_, blended ? SW_SHOWNOACTIVATE : SW_HIDE);
+  if (band) DeleteObject(band);
+  if (dib) DeleteObject(dib);
+  if (dc) DeleteDC(dc);
+  edge_size_ = SIZE{width, height};
+  edge_dpi_ = dpi;
+  updating_edge_ = false;
 }
 
 void Win32Window::Destroy() {

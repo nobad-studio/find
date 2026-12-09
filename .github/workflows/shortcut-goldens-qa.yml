@@ -1,0 +1,159 @@
+name: Shortcut Windows appearance QA
+on:
+  push:
+    branches: ['qa/find-smooth-edge']
+permissions:
+  contents: read
+jobs:
+  goldens:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install the Flutter SDK (3.50.0, checked by commit; no third-party action)
+        shell: pwsh
+        run: |
+          # The org requires every action pinned to a commit, including the ones an action uses inside
+          # (subosito/flutter-action pulls actions/cache by tag), so Flutter comes straight from its repo.
+          $sdk = Join-Path $env:RUNNER_TEMP 'flutter'
+          git clone --quiet --branch 3.50.0 --depth 1 https://github.com/flutter/flutter.git $sdk
+          if ($LASTEXITCODE) { throw 'cloning Flutter failed' }
+          $rev = git -C $sdk rev-parse HEAD
+          if ($rev -ne 'ab2912035e160d9cad6306df307576da6128ebdb') { throw "Flutter 3.50.0 is $rev, not the pinned commit" }
+          Join-Path $sdk 'bin' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & (Join-Path $sdk 'bin\flutter.bat') config --no-analytics
+          & (Join-Path $sdk 'bin\flutter.bat') --version
+          if ($LASTEXITCODE) { throw 'flutter --version failed' }
+
+      - name: Capture shortcut bar references
+        working-directory: ui_flutter
+        run: flutter test --update-goldens --name "quick find bar" test/golden
+      - name: Capture real Windows popup
+        working-directory: ui_flutter
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          flutter build windows --release
+          if ($LASTEXITCODE) { throw 'Windows build failed' }
+          $ui = (Resolve-Path 'build/windows/x64/runner/Release/nobad_find.exe').Path
+          $work = Join-Path $env:RUNNER_TEMP 'find-native-inspection'
+          New-Item -ItemType Directory $work | Out-Null
+          Write-Output "FIND_QA_OUTPUT=$work" >> $env:GITHUB_ENV
+          Set-Location $work
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class Popup {
+            [StructLayout(LayoutKind.Sequential)]
+            public struct Box { public int Left, Top, Right, Bottom; }
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+            public static extern IntPtr FindWindow(string cls, string title);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+              public delegate bool EnumProc(IntPtr hwnd, IntPtr lparam);
+            [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hwnd, uint command);
+            [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc callback, IntPtr lparam);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+            [DllImport("user32.dll")] public static extern bool GetLayeredWindowAttributes(IntPtr hwnd, out uint key, out byte opacity, out uint flags);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Box box);
+            [DllImport("user32.dll")] public static extern int GetWindowRgn(IntPtr hwnd, IntPtr region);
+            [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hwnd);
+            [DllImport("gdi32.dll")] public static extern IntPtr CreateRectRgn(int l,int t,int r,int b);
+            [DllImport("gdi32.dll")] public static extern bool PtInRegion(IntPtr region,int x,int y);
+            [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr region);
+          }
+          '@
+          $env:NOBAD_FIND_FAKE_ENGINE = '1'
+          $env:NOBAD_FIND_FAKE_SHOW_BAR = '1'
+          $env:NOBAD_FIND_UI_ALLOW_SECOND = '1'
+          Add-Type -AssemblyName System.Windows.Forms
+          $backdrop = [Windows.Forms.Form]::new()
+          $backdrop.FormBorderStyle = 'None'
+          $backdrop.WindowState = 'Maximized'
+          $backdrop.BackColor = [Drawing.Color]::FromArgb(242, 222, 191)
+          $backdrop.Show()
+          $backdrop.Refresh()
+          [Windows.Forms.Application]::DoEvents()
+          $env:NOBAD_FIND_UI_DEMO = 'tax|'
+          $proc = Start-Process $ui -ArgumentList '--bar' -PassThru
+          function Capture($name, $hwnd, $rect) {
+            $script:edge = [IntPtr]::Zero
+            [void][Popup]::EnumWindows({
+              param($candidate, $unused)
+              if ([Popup]::GetWindow($candidate, 4) -eq $script:owner -and [Popup]::IsWindowVisible($candidate)) {
+                $script:edge = $candidate
+                return $false
+              }
+              return $true
+            }, [IntPtr]::Zero)
+            if ($script:edge -eq [IntPtr]::Zero) { throw "No visible edge surface for $name" }
+            [uint32]$key = 0
+            [byte]$opacity = 255
+            [uint32]$flags = 0
+            if (![Popup]::GetLayeredWindowAttributes($hwnd, [ref]$key, [ref]$opacity, [ref]$flags) -or $opacity -ne 232) {
+              throw "Transparency setting did not apply for $name (opacity $opacity)"
+            }
+            Write-Host "SURFACE $name alpha=$opacity edge=$script:edge"
+            $width = $rect.Right - $rect.Left
+            $height = $rect.Bottom - $rect.Top
+            $region = [Popup]::CreateRectRgn(0,0,0,0)
+            try {
+              $type = [Popup]::GetWindowRgn($hwnd, $region)
+              $corner = [Popup]::PtInRegion($region, 0, 0)
+              $center = [Popup]::PtInRegion($region, [int]($width/2), 0)
+              Write-Host "REGION $name dpi=$([Popup]::GetDpiForWindow($hwnd)) size=${width}x${height} type=$type corner=$corner center=$center"
+            } finally { [void][Popup]::DeleteObject($region) }
+            $bmp = [Drawing.Bitmap]::new($width + 32, $height + 32)
+            try {
+              $g = [Drawing.Graphics]::FromImage($bmp)
+              try { $g.CopyFromScreen($rect.Left - 16, $rect.Top - 16, 0, 0, $bmp.Size) }
+              finally { $g.Dispose() }
+              $bmp.Save((Join-Path $work "$name.png"), [Drawing.Imaging.ImageFormat]::Png)
+            } finally { $bmp.Dispose() }
+          }
+          $compact = $false
+          $expanded = $false
+          try {
+            for ($i = 0; $i -lt 250 -and !$compact; $i++) {
+              $hwnd = [Popup]::FindWindow('FLUTTER_RUNNER_WIN32_WINDOW', 'NOBAD Find bar')
+              $rect = [Popup+Box]::new()
+              if ($hwnd -ne [IntPtr]::Zero -and [Popup]::IsWindowVisible($hwnd) -and [Popup]::GetWindowRect($hwnd, [ref]$rect)) {
+                $height = $rect.Bottom - $rect.Top
+                if ($expanded -and !$compact -and $height -lt 80) {
+                  Start-Sleep -Milliseconds 180
+                  $script:owner = $hwnd
+                  Capture 'compact' $hwnd $rect
+                  $compact = $true
+                }
+                if (!$expanded -and $height -gt 150) {
+                  Start-Sleep -Milliseconds 300
+                  [void][Popup]::GetWindowRect($hwnd, [ref]$rect)
+                  $script:owner = $hwnd
+                  Capture 'expanded' $hwnd $rect
+                  $expanded = $true
+                }
+              }
+              Start-Sleep -Milliseconds 50
+            }
+          } finally { Stop-Process -Id $proc.Id -ErrorAction SilentlyContinue }
+          if (!$compact -or !$expanded) { throw "Capture incomplete: compact=$compact expanded=$expanded" }
+          foreach ($name in 'compact.png','expanded.png') {
+            $bytes = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path $name).Path))
+            Write-Output "WIDGET_SHA $name $((Get-FileHash $name).Hash)"
+            for ($i = 0; $i -lt $bytes.Length; $i += 500) {
+              Write-Output "WIDGET_BYTES $name $i $($bytes.Substring($i, [Math]::Min(500, $bytes.Length - $i)))"
+            }
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: shortcut-windows-qa
+          path: |
+            ${{ env.FIND_QA_OUTPUT }}/*.png
+            ui_flutter/test/golden/bar_dark.png
+            ui_flutter/test/golden/bar_filters_dark.png
+            ui_flutter/test/golden/smart_bar_dark.png
+            ui_flutter/test/golden/smart_bar_more_dark.png
+          if-no-files-found: error
+          retention-days: 1

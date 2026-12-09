@@ -250,8 +250,14 @@ class Win32Window implements WindowControl {
   }
 
   @override
-  bool look({required bool dark, required bool glass, required int canvasRgb}) =>
-      WindowLook.apply(hwnd, dark: dark, glass: glass, canvasRgb: canvasRgb, shortcut: shortcut);
+  bool look({required bool dark, required bool glass, required int canvasRgb}) {
+    final h = hwnd;
+    if (shortcut) {
+      if (h != 0) _postMessage(h, 0x8000 + 42, canvasRgb, glass ? 1 : 0); // WM_APP + 42
+      return false;
+    }
+    return WindowLook.apply(h, dark: dark, glass: glass, canvasRgb: canvasRgb);
+  }
 
   /// The shortcut uses a custom native window region.
   static bool shortcut = false;

@@ -123,7 +123,8 @@ class _NobadFindAppState extends State<NobadFindApp> {
     if (want == _applied) return;
     _applied = want;
     final base = s.dark ? NbColors.dark : NbColors.light;
-    final took = widget.window.look(dark: s.dark, glass: glass, canvasRgb: base.bg.toARGB32() & 0xFFFFFF);
+    final canvas = widget.mode == AppMode.bar ? base.surface : base.bg;
+    final took = widget.window.look(dark: s.dark, glass: glass, canvasRgb: canvas.toARGB32() & 0xFFFFFF);
     setState(() => _glass = took);
   }
 
@@ -176,7 +177,7 @@ class _NobadFindAppState extends State<NobadFindApp> {
           title: bar ? 'NOBAD Find bar' : 'NOBAD Find',
           debugShowCheckedModeBanner: false,
           theme: nbTheme(c),
-          themeAnimationDuration: const Duration(milliseconds: 180),
+          themeAnimationDuration: bar && widget.window is Win32Window ? Duration.zero : const Duration(milliseconds: 180),
           color: c.orange,
           navigatorKey: appNavigator,
           builder: (context, child) => RepaintBoundary(

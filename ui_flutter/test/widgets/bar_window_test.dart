@@ -44,7 +44,7 @@ void main() {
     expect(find.textContaining('report '), findsWidgets);
     expect(find.textContaining('30 results', findRichText: true), findsOneWidget);
     expect(w.fits.last, 8);
-    expect(find.text('Enter opens · Ctrl+Enter shows in folder · Alt+Enter full window · Esc hides'), findsOneWidget);
+    expect(find.byType(TextField).hitTestable(), findsOneWidget);
 
     await type(tester, '');
     expect(w.fits.last, 0);
