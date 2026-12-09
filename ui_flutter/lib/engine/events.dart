@@ -5,7 +5,7 @@ library;
 
 import 'models/update.dart';
 import 'models/json.dart';
-import 'models/result.dart' show SearchFilters;
+import 'models/result.dart' show SearchAnswer, SearchFilters;
 import 'models/models_info.dart';
 import 'models/notification.dart';
 import 'models/scope_info.dart';
@@ -28,6 +28,9 @@ sealed class EngineEvent {
   static EngineEvent? parse(String method, Object? params) {
     final m = jMap(params);
     switch (method) {
+      case 'search_preview':
+        final id = jIntOrNull(m['preview_id']);
+        return id == null ? null : SearchPreviewEvent(id, SearchAnswer.fromJson(m['answer']));
       case 'status':
         return StatusEvent(EngineStatus.fromJson(params));
       case 'status_full':
@@ -79,6 +82,13 @@ sealed class EngineEvent {
     }
     return null;
   }
+}
+
+/// An optional exact-name preview, delivered only to the shortcut that asked for it.
+class SearchPreviewEvent extends EngineEvent {
+  const SearchPreviewEvent(this.id, this.answer);
+  final int id;
+  final SearchAnswer answer;
 }
 
 /// The short status (every 2 s).

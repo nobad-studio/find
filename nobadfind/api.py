@@ -98,7 +98,7 @@ class Api:
         self._migrate_goal()              # once: 1.2.0's performance_goal from power (spec 4.2)
 
     # ---------- search ----------
-    def search(self, text, filters=None, client=None, channel="main"):
+    def search(self, text, filters=None, client=None, channel="main", on_preview=None):
         """client: who asked (one pipe connection); channel: which of its searches ("main" box, "home" list,
         "bar"). A newer search on the same client and channel cancels this one: its answer would only be thrown
         away, and on a whole-PC index the old one may still be running. Other channels are left alone."""
@@ -131,7 +131,8 @@ class Api:
                        photo_text=None if quick else self._indexer.photo_text,
                        pindex=None if quick else self._indexer.pindex, cancelled=cancelled,
                        romanized=self._romanized(), asks=asks, photo_next=None if quick else self._photo_next(),
-                       browser=self._browser_kinds())
+                       browser=self._browser_kinds(),
+                       on_preview=None if self._launch_question(text) else on_preview)
             if not r.get("cancelled"):
                 needs = [] if quick else self._needs(asks, len(r.get("results") or ()))
                 if needs:

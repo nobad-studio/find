@@ -254,9 +254,12 @@ class _BarWindowState extends State<BarWindow> {
       if (!_visible || _pendingEnter == activation) return;
       _pendingEnter = activation;
       try {
+        final intended = find.previewing ? find.current?.id : null;
+        if (intended != null) find.select(find.selected);
         await find.settle();
         if (!mounted || !_visible || activation != _activation || !find.answerCurrent) return;
-        final action = find.launchAction;
+        if (intended != null && intended != find.current?.id) return;
+        final action = find.selectionPicked ? null : find.launchAction;
         final ok = action == null ? await find.openSelected() : await find.runAction(action);
         if (ok && mounted && activation == _activation) hide();
       } finally {
@@ -686,7 +689,7 @@ class _BarWindowState extends State<BarWindow> {
                                 ],
                               ),
                             ),
-                            if (sel != null)
+                            if (sel != null && !find.previewing)
                               SizedBox(
                                 width: BarSize.preview.toDouble(),
                                 child: BarPreview(engine: widget.engine, result: sel),

@@ -262,3 +262,57 @@ def test_close_spelling_respects_file_filters_and_prefers_literal(tmp_path):
     assert not search.search(s, "quatrerly report.pdf")["results"]
     assert not search.search(s, "quatrerly", filters={"kind": "image"})["results"]
     assert search.search(s, "quarterly")["results"][0]["why"] == ["name matches"]
+
+
+def test_shortcut_exact_preview_precedes_content_and_keeps_final_results(tmp_path, monkeypatch):
+    s = _store(tmp_path, ["Budget report.xlsx", "Budget report old.xlsx", "notes.txt"])
+    baseline = search.search(s, "budget report")
+    phases = []
+    original = search._text_hits
+
+    def text_hits(*args, **kwargs):
+        phases.append("content")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(search, "_text_hits", text_hits)
+
+    def preview(answer):
+        phases.append("preview")
+        assert [r["name"] for r in answer["results"]] == ["Budget report.xlsx"]
+
+    final = search.search(s, "budget report", on_preview=preview)
+    assert phases == ["preview", "content"]
+    assert {k: v for k, v in final.items() if k != "ms"} == {k: v for k, v in baseline.items() if k != "ms"}
+
+
+def test_shortcut_preview_is_withheld_for_offline_or_nonexact_names(tmp_path):
+    s = _store(tmp_path, ["Budget report.xlsx", "Budget report old.xlsx"])
+    previews = []
+    search.search(s, "budget", on_preview=previews.append)
+    search.search(s, "budget report", drives=[{"root": "C:/", "present": False}], on_preview=previews.append)
+    assert previews == []
+
+
+def test_shortcut_preview_is_a_correlated_private_rpc_notification():
+    from nobadfind.rpc.handlers.search import methods
+
+    class Conn:
+        def __init__(self):
+            self.messages = []
+
+        def send(self, msg):
+            self.messages.append(msg)
+
+    class Api:
+        def search(self, text, filters, *, client, channel, on_preview):
+            assert channel == "bar"
+            on_preview({"results": [{"id": 1}]})
+            return {"results": [{"id": 2}, {"id": 1}]}
+
+    conn = Conn()
+    result = methods(Api())["search"]({"text": "budget", "channel": "bar", "preview_id": 42}, conn)
+    assert [r["id"] for r in result["results"]] == [2, 1]
+    [event] = conn.messages
+    assert event["method"] == "search_preview"
+    assert event["params"]["preview_id"] == 42
+    assert event["params"]["answer"]["results"] == [{"id": 1}]

@@ -272,6 +272,35 @@ def _exact_name_hits(store, text, q=None):
     return [fid for fid, name in rows if _norm_name(name) == key or _norm_name(_stem(name)) == key][:5]
 
 
+def _early_names(store, ids, text, drives, now):
+    """At most five literal local name/stem matches from the first 24 eligible name hits."""
+    from .understand import _norm_name, _stem
+    term = text.strip()
+    if not 3 <= len(term) <= 120 or not any(c.isalpha() for c in term):
+        return []
+    key = _norm_name(term)
+    if not key:
+        return []
+    head = ids[:24]
+    marks = ",".join("?" for _ in head)
+    by_id = {r[0]: r for r in store.q(
+        f"SELECT id,path,name,dir,kind,size,mtime FROM files WHERE id IN ({marks})", head)}
+    offline = {d["root"][:3].upper() for d in drives if d.get("present") is False}
+    rows = []
+    for fid in head:
+        r = by_id.get(fid)
+        if not r or r[1][:3].upper() in offline:
+            continue
+        if key not in (_norm_name(r[2]), _norm_name(_stem(r[2]))):
+            continue
+        rows.append({"id": fid, "path": r[1], "name": r[2], "dir": r[3], "kind": r[4], "size": r[5],
+                     "mtime": r[6], "ago": _ago(r[6], now) if r[6] else "", "why": ["name matches"],
+                     "snippet": "", "weak": False})
+        if len(rows) == 5:
+            break
+    return rows
+
+
 def _singular(t):
     """letters -> letter, invoices -> invoice (only plain English plurals of 5+ letters; glass, news stay)."""
     if len(t) >= 5 and t.isascii() and t.isalpha() and t.endswith("s") and not t.endswith(("ss", "us", "is")):
@@ -724,7 +753,7 @@ def _asks(q):
 
 def search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=None, here="", filters=None,
            is_dir=None, roots=(), photo_text=None, pindex=None, cancelled=None, romanized=False, asks=None,
-           photo_next=None, browser=False):
+           photo_next=None, browser=False, on_preview=None):
     """drives: every drive the index knows, [{'root', 'type', 'label', 'present'}] (indexer.known_drives).
     here: the File Explorer folder NOBAD Find was opened from ("" if none). filters: the filter bar.
     photo_next: (question encoder, VectorIndex) of the photo identity being rebuilt beside pindex (pvecs_next), or
@@ -746,7 +775,7 @@ def search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=N
     try:
         if cancelled is not None and cancelled():
             raise Cancelled()
-        r = _search(store, text, **args)
+        r = _search(store, text, on_preview=on_preview, **args)
         if not r["results"] and r.get("_time_from_text") and "hard_time" not in VARIANTS:
             when = r["_time_from_text"]
             r = _search(store, text, times=False, **args)
@@ -779,7 +808,7 @@ def search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=N
 
 def _search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=None, here="", filters=None,
             is_dir=None, roots=(), photo_text=None, pindex=None, times=True, romanized=False, soft=True,
-            photo_next=None, browser=False, cancelled=None, token_memo=None):
+            photo_next=None, browser=False, cancelled=None, token_memo=None, on_preview=None):
     t_start = time.perf_counter()
     allowed = bsearch.allowed_kinds(browser)
     drives = drives or []
@@ -822,6 +851,12 @@ def _search(store, text, embedder=None, vindex=None, limit=60, now=None, drives=
         w_meaning = 1.6
     names = _name_hits(store, q, 300) if match_files else []
     lists.append((w_name, names))
+    # The shortcut may paint exact filenames while expensive channels keep searching. Use only
+    # already-filtered candidates, and never change the canonical answer or repeat this on fallback.
+    if on_preview is not None and names and not q.sort and not (cancelled and cancelled()):
+        early = _early_names(store, names, text, drives, now)
+        if early and not (cancelled and cancelled()):
+            on_preview({"results": early, "terms": q.terms + q.phrases})
     texts, snippets, kept = _text_hits(store, q, 300) if files else ([], {}, set())
     exact = []
     if match_files and token:

@@ -133,11 +133,11 @@ class _Cancelling extends FakeEngine {
   bool cancelNext = false;
 
   @override
-  Future<SearchAnswer> search(String text, {SearchFilters filters = SearchFilters.none, String channel = 'main'}) {
+  Future<SearchAnswer> search(String text, {SearchFilters filters = SearchFilters.none, String channel = 'main', int? previewId}) {
     if (cancelNext) {
       cancelNext = false;
       return Future.value(const SearchAnswer(cancelled: true));
     }
-    return super.search(text, filters: filters, channel: channel);
+    return super.search(text, filters: filters, channel: channel, previewId: previewId);
   }
 }

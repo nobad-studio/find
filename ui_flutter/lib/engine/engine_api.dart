@@ -70,7 +70,7 @@ abstract class EngineApi {
   // ---- search and results ----
   /// [channel]: "main" (what the user typed) or "home" (Home's recently changed list). The engine cancels a stale
   /// search only within the same connection and channel; a cancelled one answers `cancelled: true` (ignore it).
-  Future<SearchAnswer> search(String text, {SearchFilters filters = SearchFilters.none, String channel = 'main'});
+  Future<SearchAnswer> search(String text, {SearchFilters filters = SearchFilters.none, String channel = 'main', int? previewId});
   Future<ActionResult> open(int id);
   Future<ActionResult> reveal(int id);
 

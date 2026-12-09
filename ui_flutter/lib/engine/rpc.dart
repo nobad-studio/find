@@ -344,8 +344,10 @@ class EngineClient {
     String text, {
     SearchFilters filters = SearchFilters.none,
     String channel = 'main',
+    int? previewId,
   }) async => SearchAnswer.fromJson(
-    await call('search', {'text': _cap(text), 'filters': filters.toJson(), 'channel': channel}),
+    await call('search', {'text': _cap(text), 'filters': filters.toJson(), 'channel': channel,
+      if (previewId != null) 'preview_id': previewId}),
   );
   Future<ActionResult> open(int id) => _ok('open', {'id': id});
   Future<ActionResult> reveal(int id) => _ok('reveal', {'id': id});
