@@ -4,3 +4,4 @@
 - 1.3.2 packages the rounded shortcut popup, restored compact thumbnails, local-first results and close spelling matches. See the [work journal](work-journal.md).
 - 1.3.3 packages dedicated search workers, the unified rounded shortcut, browser phrases and local photo descriptions. See the [work journal](work-journal.md).
 - 1.3.4 fixes the native shortcut outline, reduces retained memory on pause and adds engine restart recovery. See the [work journal](work-journal.md).
+- 1.3.5 packages the smooth, translucent Windows shortcut, scrolling search context and larger photo previews. See the [work journal](work-journal.md).
