@@ -142,7 +142,11 @@ class _BarWindowState extends State<BarWindow> {
   /// looked at) takes two rows; otherwise the answer's first note (part of the index not looked at yet...) one.
   bool get _asked => find.answerCurrent;
   SearchNeed? get need => _asked && find.answer.needs.isNotEmpty ? find.answer.needs.first : null;
-  String get note => _asked && need == null && find.answer.notes.isNotEmpty ? find.answer.notes.first : '';
+  String get note {
+    if (!_asked || need != null) return '';
+    if (find.results.isNotEmpty && find.notice.isNotEmpty) return find.notice;
+    return find.answer.notes.firstOrNull ?? '';
+  }
   int get hintRows => need != null ? 2 : (note.isNotEmpty ? 1 : 0);
 
   // The answer's rows are immutable. Cache the position of the optional separator
@@ -189,7 +193,7 @@ class _BarWindowState extends State<BarWindow> {
     });
   }
 
-  /// ↑/↓ moved the selection: scroll the list so the selected row is in view (every row is BarSize.row tall).
+  /// Keep the keyboard selection in view below the scrollable search context.
   void _follow() {
     final target = (find.serial, find.selected);
     if (target == _followed) return;
@@ -202,12 +206,12 @@ class _BarWindowState extends State<BarWindow> {
           (_browserRow >= 0 && find.selected >= _browserRow ? 1 : 0);
       final row = BarSize.row.toDouble();
       final p = scroll.position;
-      final top = at * row - (separator >= 0 && at == separator + 1 ? row : 0); // keep "Less sure" above its first row
-      if (top < p.pixels) {
-        p.jumpTo(top.clamp(0, p.maxScrollExtent));
-      } else if ((at + 1) * row > p.pixels + p.viewportDimension) {
-        p.jumpTo(((at + 1) * row - p.viewportDimension).clamp(0, p.maxScrollExtent));
-      }
+      final start = (chipRows + hintRows + suggestionRows + actionRows + at) * row;
+      final top = start - (separator >= 0 && at == separator + 1 ? row : 0);
+      final minOffset = (start + row - p.viewportDimension).clamp(0.0, p.maxScrollExtent);
+      final maxOffset = top.clamp(minOffset, p.maxScrollExtent);
+      final next = target.$2 == 0 ? minOffset : p.pixels.clamp(minOffset, maxOffset);
+      if (next != p.pixels) p.jumpTo(next);
     });
   }
 
@@ -224,12 +228,18 @@ class _BarWindowState extends State<BarWindow> {
   }
 
   void _down() {
-    if (sug.down(noResults: find.results.isEmpty, visible: suggestionRows)) return;
+    if (sug.down(noResults: find.results.isEmpty, visible: suggestionRows)) {
+      if (scroll.hasClients) scroll.jumpTo(0);
+      return;
+    }
     find.move(1);
   }
 
   void _up() {
-    if (sug.up(atTop: find.results.isEmpty || find.selected == 0, visible: suggestionRows)) return;
+    if (sug.up(atTop: find.results.isEmpty || find.selected == 0, visible: suggestionRows)) {
+      if (scroll.hasClients) scroll.jumpTo(0);
+      return;
+    }
     find.move(-1);
   }
 
@@ -318,10 +328,6 @@ class _BarWindowState extends State<BarWindow> {
       }
     }
   }
-
-  /// Fade out before hiding the window.
-  bool _open = true;
-  Timer? _hiding;
 
   /// On screen, and since when (the focus shuffles for a moment while the window comes up).
   bool _visible = true;
@@ -412,9 +418,8 @@ class _BarWindowState extends State<BarWindow> {
     final paused = widget.engine.lastStatus?.isPaused ?? false;
     return [
       for (final action in actionItems.skip(actionRows)) _item(action.title, () => _runBarAction(action)),
-      _item('Open NOBAD Find', () {
-        unawaited(_toMain());
-      }),
+      _item('Open NOBAD Find', () => unawaited(_toMain()),
+          shortcut: const SingleActivator(LogicalKeyboardKey.enter, alt: true)),
       _item('Settings', () => _openPage('settings')),
       _item('Index', () => _openPage('index')),
       _item(paused ? 'Resume' : 'Pause for 1 hour', () {
@@ -434,19 +439,19 @@ class _BarWindowState extends State<BarWindow> {
 
   void show() {
     _activation++;
-    _hiding?.cancel();
     _visible = true;
     _settling = true;
     _settle?.cancel();
     _settle = Timer(const Duration(milliseconds: 400), () => _settling = false);
-    _filtersOpen = false;
-    _filterMenu = false;
+    setState(() {
+      _filtersOpen = false;
+      _filterMenu = false;
+    });
     _quiet = true;
     box.clear();
     find.clearFilters();
     _quiet = false;
     sug.close();
-    setState(() => _open = true);
     widget.window.showBar();
     _rows = 0; // showBar already positions the empty bar at this height.
     focus.requestFocus();
@@ -457,22 +462,16 @@ class _BarWindowState extends State<BarWindow> {
     _activation++;
     _visible = false;
     unawaited(widget.engine.uiHidden('bar').catchError((Object _) {}));
-    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return _gone();
-    setState(() => _open = false);
-    _hiding?.cancel();
-    _hiding = Timer(const Duration(milliseconds: 110), _gone);
-  }
-
-  void _gone() {
     widget.window.hide();
-    _filtersOpen = false;
-    _filterMenu = false;
+    setState(() {
+      _filtersOpen = false;
+      _filterMenu = false;
+    });
     _quiet = true;
     box.clear();
     find.clearFilters();
     _quiet = false;
     sug.close();
-    if (mounted) setState(() => _open = true);
   }
 
   Future<void> _act({bool reveal = false}) async {
@@ -497,7 +496,6 @@ class _BarWindowState extends State<BarWindow> {
   @override
   void dispose() {
     _shows.cancel();
-    _hiding?.cancel();
     _menu.close();
     _life.dispose();
     _settle?.cancel();
@@ -512,22 +510,16 @@ class _BarWindowState extends State<BarWindow> {
   @override
   Widget build(BuildContext context) {
     final c = NbColors.of(context);
-    final d = NbMotion.of(context, const Duration(milliseconds: 140));
     scroll.glide = !reduceMotion(context);
-    return AnimatedOpacity(
-      opacity: _open ? 1 : 0,
-      duration: d,
-      child: AnimatedScale(scale: _open ? 1 : .985, duration: d, curve: NbMotion.curve, child: _frame(c)),
-    );
+    return _frame(c);
   }
 
   Widget _frame(NbColors c) {
-    // Match the radius of the native popup and share the same surface across input and results.
-    final radius = BorderRadius.circular(BarSize.radius);
+    final native = widget.window is Win32Window;
+    final radius = native ? BorderRadius.zero : BorderRadius.circular(BarSize.radius);
     return Container(
-      clipBehavior: Clip.antiAlias,
+      clipBehavior: native ? Clip.none : Clip.antiAlias,
       decoration: BoxDecoration(color: c.glass ? c.canvas : c.surface, borderRadius: radius),
-      foregroundDecoration: BoxDecoration(border: Border.all(color: c.line2), borderRadius: radius),
       child: MenuAnchor(
         controller: _menu,
         menuChildren: MenuGlass.wrap(_menuItems),
@@ -595,6 +587,51 @@ class _BarWindowState extends State<BarWindow> {
                       final separator = weakSeparator;
                       final row = BarSize.row.toDouble();
                       final sel = find.results.isEmpty ? null : find.current;
+                      // These rows scroll away with the matches instead of shrinking the result viewport.
+                      final contextRows = <Widget>[
+                        if (chipRows > 0)
+                          SizedBox(
+                            height: row,
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                              child: Row(
+                                children: [
+                                  for (final p in find.answer.parts)
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 6),
+                                      child: PartChip(p, onRemove: () => _words(p.without)),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        if (need != null)
+                          SizedBox(
+                            height: row * 2,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+                              child: NeedHint(need!, onChanged: () => unawaited(find.run())),
+                            ),
+                          )
+                        else if (note.isNotEmpty)
+                          _NoteLine(note),
+                        for (var i = 0; i < ns; i++)
+                          SuggestionRow(
+                            s: suggestions[i],
+                            typed: sug.askedFor,
+                            lit: i == sug.highlighted,
+                            dense: true,
+                            onTap: () {
+                              sug.hover(i);
+                              _enter();
+                            },
+                            onHover: () => sug.hover(i),
+                            onForget: suggestions[i].isHistory ? () => sug.forget(suggestions[i]) : null,
+                          ),
+                        for (final a in actionItems.take(actionRows))
+                          _ActionLine(a, onTap: () => unawaited(_runBarAction(a))),
+                      ];
                       return Container(
                         decoration: BoxDecoration(
                           border: Border(top: BorderSide(color: c.line)),
@@ -606,48 +643,7 @@ class _BarWindowState extends State<BarWindow> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  if (chipRows > 0)
-                                    SizedBox(
-                                      height: row,
-                                      child: SingleChildScrollView(
-                                        scrollDirection: Axis.horizontal,
-                                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-                                        child: Row(
-                                          children: [
-                                            for (final p in find.answer.parts)
-                                              Padding(
-                                                padding: const EdgeInsets.only(right: 6),
-                                                child: PartChip(p, onRemove: () => _words(p.without)),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  if (need != null)
-                                    SizedBox(
-                                      height: row * 2,
-                                      child: Padding(
-                                        padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
-                                        child: NeedHint(need!, onChanged: () => unawaited(find.run())),
-                                      ),
-                                    )
-                                  else if (note.isNotEmpty)
-                                    _NoteLine(note),
-                                  for (var i = 0; i < ns; i++)
-                                    SuggestionRow(
-                                      s: suggestions[i],
-                                      typed: sug.askedFor,
-                                      lit: i == sug.highlighted,
-                                      dense: true,
-                                      onTap: () {
-                                        sug.hover(i);
-                                        _enter();
-                                      },
-                                      onHover: () => sug.hover(i),
-                                      onForget: suggestions[i].isHistory ? () => sug.forget(suggestions[i]) : null,
-                                    ),
-                                  for (final a in actionItems.take(actionRows))
-                                    _ActionLine(a, onTap: () => unawaited(_runBarAction(a))),
+                                  if (find.results.isEmpty) ...contextRows,
                                   if (_asked && find.results.isEmpty && actionItems.isEmpty)
                                     _NoMatch(
                                       find.notice.isNotEmpty ? find.notice : find.askedFor.trim(),
@@ -657,10 +653,13 @@ class _BarWindowState extends State<BarWindow> {
                                     Expanded(
                                       child: ListView.builder(
                                         controller: scroll,
-                                        padding: EdgeInsets.zero,
-                                        itemExtent: row,
-                                        itemCount: resultRows,
-                                        itemBuilder: (context, at) {
+                                        padding: const EdgeInsets.only(bottom: 8),
+                                        itemExtentBuilder: (index, _) =>
+                                            need != null && index == chipRows ? row * 2 : row,
+                                        itemCount: contextRows.length + resultRows,
+                                        itemBuilder: (context, index) {
+                                          if (index < contextRows.length) return contextRows[index];
+                                          final at = index - contextRows.length;
                                           if (at == separator) return const _GroupLine('Less sure');
                                           final pos = separator >= 0 && at > separator ? at - 1 : at;
                                           if (pos == _browserRow) return const _GroupLine('Browser matches');
@@ -727,105 +726,78 @@ class _Field extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = NbColors.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 2, 10, 0),
-      child: Stack(
+      padding: const EdgeInsets.symmetric(horizontal: 22),
+      child: Row(
         children: [
-          Positioned.fill(
-            bottom: 13,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Row(
-                children: [
-                  Builder(
-                    builder: (ctx) => Pressable(
-                      onTap: () {
-                        final b = ctx.findRenderObject() as RenderBox?;
-                        onMark(b == null ? Offset.zero : b.localToGlobal(Offset(0, b.size.height + 6)));
-                      },
-                      semanticLabel: 'NOBAD Find menu',
-                      tooltip: 'NOBAD Find menu',
-                      canRequestFocus: false,
-                      ringRadius: NbRadius.controlAll,
-                      builder: (context, p) => AnimatedScale(
-                        scale: p.lit ? 1.06 : 1,
-                        duration: NbMotion.of(context, NbMotion.fast),
-                        child: const NbMark(size: 21),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  SearchingRing(
-                    searching: find.searching,
-                    color: c.smoke ? c.text : c.orange,
-                    size: 17,
-                    child: NbIcon(NbGlyph.search, size: 17, color: c.smoke ? c.text : c.orange),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: RepaintBoundary(
-                      child: TextField(
-                        controller: box,
-                        focusNode: focus,
-                        autofocus: true,
-                        cursorColor: c.orange,
-                        textInputAction: TextInputAction.search,
-                        inputFormatters: [LengthLimitingTextInputFormatter(maxTextLength)],
-                        style: NbType.text(16, c.text),
-                        decoration: InputDecoration(
-                          isCollapsed: true,
-                          border: InputBorder.none,
-                          hintText: 'Find a file',
-                          hintStyle: NbType.text(16, c.dim),
-                        ),
-                      ),
-                    ),
-                  ),
-                  ListenableBuilder(
-                    listenable: box,
-                    builder: (context, _) => box.text.isEmpty
-                        ? const SizedBox.shrink()
-                        : Pressable(
-                            tooltip: 'Clear search',
-                            semanticLabel: 'Clear search',
-                            onTap: () {
-                              box.clear();
-                              focus.requestFocus();
-                            },
-                            builder: (context, state) => Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              child: NbIcon(NbGlyph.close, size: 14, color: state.lit ? c.text : c.muted),
-                            ),
-                          ),
-                  ),
-                  ListenableBuilder(
-                    listenable: find,
-                    builder: (context, _) => NbChipButton(
-                      'Filters',
-                      icon: NbGlyph.sliders,
-                      on: filtersOpen || !find.filters.isEmpty,
-                      tooltip: 'Filters (Alt+F)',
-                      onTap: onFilters,
-                    ),
-                  ),
-                ],
+          Builder(
+            builder: (ctx) => Pressable(
+              onTap: () {
+                final b = ctx.findRenderObject() as RenderBox?;
+                onMark(b == null ? Offset.zero : b.localToGlobal(Offset(0, b.size.height + 6)));
+              },
+              semanticLabel: 'NOBAD Find menu',
+              tooltip: 'NOBAD Find menu',
+              canRequestFocus: false,
+              ringRadius: NbRadius.controlAll,
+              builder: (context, p) => AnimatedScale(
+                scale: p.lit ? 1.06 : 1,
+                duration: NbMotion.of(context, NbMotion.fast),
+                child: const NbMark(size: 21),
               ),
             ),
           ),
-          Positioned(
-            right: 12,
-            bottom: 0,
-            child: IgnorePointer(
-              child: ListenableBuilder(
-                listenable: find,
-                builder: (context, _) => find.results.isEmpty
-                    ? const SizedBox.shrink()
-                    : find.notice.isNotEmpty
-                    ? Text(find.notice, style: NbType.text(NbSize.micro, c.warn))
-                    : Text(
-                        'Enter opens · Ctrl+Enter shows in folder · Alt+Enter full window · Esc hides',
-                        style: NbType.text(NbSize.micro - .5, c.dim),
-                      ),
+          const SizedBox(width: 12),
+          SearchingRing(
+            searching: find.searching,
+            color: c.smoke ? c.text : c.orange,
+            size: 17,
+            child: NbIcon(NbGlyph.search, size: 17, color: c.smoke ? c.text : c.orange),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: RepaintBoundary(
+              child: TextField(
+                controller: box,
+                focusNode: focus,
+                autofocus: true,
+                cursorColor: c.orange,
+                textInputAction: TextInputAction.search,
+                inputFormatters: [LengthLimitingTextInputFormatter(maxTextLength)],
+                style: NbType.text(16, c.text),
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  hintText: 'Find a file',
+                  hintStyle: NbType.text(16, c.dim),
+                ),
               ),
+            ),
+          ),
+          ListenableBuilder(
+            listenable: box,
+            builder: (context, _) => box.text.isEmpty
+                ? const SizedBox.shrink()
+                : Pressable(
+                    tooltip: 'Clear search',
+                    semanticLabel: 'Clear search',
+                    onTap: () {
+                      box.clear();
+                      focus.requestFocus();
+                    },
+                    builder: (context, state) => Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      child: NbIcon(NbGlyph.close, size: 14, color: state.lit ? c.text : c.muted),
+                    ),
+                  ),
+          ),
+          ListenableBuilder(
+            listenable: find,
+            builder: (context, _) => NbChipButton(
+              'Filters',
+              icon: NbGlyph.sliders,
+              on: filtersOpen || !find.filters.isEmpty,
+              tooltip: 'Filters (Alt+F)',
+              onTap: onFilters,
             ),
           ),
         ],
@@ -977,7 +949,7 @@ class _GroupLine extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
       child: Row(
         children: [
-          Text('Less sure', style: NbType.text(NbSize.micro, c.dim, weight: FontWeight.w600)),
+          Text(label, style: NbType.text(NbSize.micro, c.dim, weight: FontWeight.w600)),
           const SizedBox(width: 12),
           Expanded(child: Container(height: 1, color: c.line)),
         ],
@@ -996,8 +968,8 @@ class _MoreLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = NbColors.of(context);
     return Container(
-      height: BarSize.row.toDouble(),
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      height: 26,
+      padding: const EdgeInsets.only(left: 28, right: 12),
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: c.line)),
       ),
@@ -1009,7 +981,7 @@ class _MoreLine extends StatelessWidget {
               text: '$count${more ? '+' : ''} results',
               style: NbType.text(12, c.text, weight: FontWeight.w600),
             ),
-            const TextSpan(text: ' · ↑↓ scroll · Alt+Enter opens them in NOBAD Find'),
+            const TextSpan(text: ' · Alt+Enter opens in Find'),
           ],
         ),
         style: NbType.text(12, c.dim),
@@ -1123,47 +1095,47 @@ class BarPreview extends StatelessWidget {
           builder: (context, box) => ClipRect(
             child: SingleChildScrollView(
               primary: false,
-              child: AnimatedSwitcher(
-                duration: NbMotion.of(context, NbMotion.fast),
-                child: Column(
-                  key: ValueKey(r.id),
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (r.hasThumb) ...[
-                      Center(
-                        child: ResultThumb(
-                          engine: engine,
-                          result: r,
-                          size: box.maxHeight >= 230 ? 132 : 76,
-                          loadDelay: const Duration(milliseconds: 65),
-                        ),
+              key: ValueKey(r.id),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    r.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: NbType.text(13, c.text, weight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 6),
+                  if (r.hasThumb) ...[
+                    Center(
+                      child: ResultThumb(
+                        engine: engine,
+                        result: r,
+                        size: box.maxWidth,
+                        height: (box.maxHeight - 54).clamp(76.0, r.kind == 'pdf' ? 108.0 : 200.0),
+                        fit: BoxFit.contain,
+                        large: r.kind == 'image',
+                        loadDelay: const Duration(milliseconds: 65),
                       ),
-                      const SizedBox(height: 10),
-                    ],
-                    Text(
-                      r.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: NbType.text(13, c.text, weight: FontWeight.w600),
                     ),
-                    const SizedBox(height: 4),
-                    if (r.snippet.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text.rich(
-                        TextSpan(children: snippetSpans(r.snippet, NbType.text(11.5, c.muted, height: 1.4), c)),
-                        maxLines: 6,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                    Text(facts, maxLines: 1, overflow: TextOverflow.ellipsis, style: NbType.data(10.5, c.orange)),
-                    const SizedBox(height: 4),
-                    TailText(r.dir, style: NbType.data(10.5, c.dim)),
-                    if (r.why.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Wrap(spacing: 4, runSpacing: 4, children: [for (final w in r.why.take(3)) WhyChip(w)]),
-                    ],
+                    const SizedBox(height: 10),
                   ],
-                ),
+                  if (r.snippet.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text.rich(
+                      TextSpan(children: snippetSpans(r.snippet, NbType.text(11.5, c.muted, height: 1.4), c)),
+                      maxLines: 6,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                  Text(facts, maxLines: 1, overflow: TextOverflow.ellipsis, style: NbType.data(10.5, c.orange)),
+                  const SizedBox(height: 4),
+                  TailText(r.dir, style: NbType.data(10.5, c.dim)),
+                  if (r.why.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 4, runSpacing: 4, children: [for (final w in r.why.take(3)) WhyChip(w)]),
+                  ],
+                ],
               ),
             ),
           ),

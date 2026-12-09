@@ -126,8 +126,9 @@ be `""` when not). Files are always named by a result **`id`** from `search`, ne
 - **`open_with`** `{id}` → `Ok`: Windows' "Open with" list for that result. It runs in a small helper started outside
   NOBAD Find's process group, so the program chosen there survives Quit like `open`. By id only, never a path.
 - **`reveal`** `{id}` → `Ok`: File Explorer with the file selected.
-- **`thumbnail`** `{id}` → `{url: string}`: `data:image/png;base64,…` (or jpeg/bmp) from Windows' thumbnail cache for
-  photos, videos and PDFs, or `""` (keep the kind badge).
+- **`thumbnail`** `{id, large?: bool}` → `{url: string}`: `data:image/png;base64,…` (or jpeg/bmp) from Windows' thumbnail cache for
+  photos, videos and PDFs, or `""` (keep the kind badge). With `large: true`, the engine requests a larger thumbnail
+  for the selected result and falls back to the standard size.
 - **`path_of`** `{id}` → `{path: string}`: for Copy path; `""` if the file is gone.
 - **`forget`** `{id}` → `Ok`: remove from the index and add to the excluded folders. `ok: false` with an `error`
   the UI shows when it couldn't be kept out (the list holds at most 5000 entries; nothing is removed then). `ok:

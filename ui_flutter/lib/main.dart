@@ -36,6 +36,10 @@ Future<void> main(List<String> args) async {
   // recent searches come from the engine's encrypted history: the plain-text copy older UIs kept goes
   if (mode == AppMode.main) await RecentSearches.removeOldFile();
   Win32Window.shortcut = mode == AppMode.bar;
+  if (Win32Window.shortcut) {
+    // The shortcut only displays one preview at a time.
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 8 << 20;
+  }
   Glass.noBlur = Platform.environment['NOBAD_FIND_NO_BLUR'] == '1';
   final EngineApi engine;
   if (Platform.environment['NOBAD_FIND_FAKE_ENGINE'] == '1') {

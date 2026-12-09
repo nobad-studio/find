@@ -15,7 +15,7 @@
 {"recv": {"jsonrpc": "2.0", "id": 6, "result": {"results": [{"id": 7, "path": "C:\\Users\\me\\Documents\\tax 2025.pdf", "name": "tax 2025.pdf", "dir": "C:\\Users\\me\\Documents", "kind": "pdf", "size": 48213, "mtime": 1763400000.0, "ago": "2 days ago", "why": ["name matches"], "snippet": "", "weak": false}], "understood": ["pdf"], "terms": ["tax"], "notes": [], "more": false, "ms": 4, "error": "", "parts": [{"kind": "kind", "label": "PDFs", "without": "tax"}, {"kind": "words", "label": "tax", "without": "pdf"}], "best": {"id": 7, "reason": "The only match"}}}}
 {"send": {"jsonrpc": "2.0", "id": 7, "method": "search", "params": {"text": ""}}}
 {"recv": {"jsonrpc": "2.0", "id": 7, "result": {"results": [], "understood": [], "terms": [], "notes": [], "more": false, "ms": 0, "error": "", "parts": [], "best": null}}}
-{"send": {"jsonrpc": "2.0", "id": 8, "method": "thumbnail", "params": {"id": 7}}}
+{"send": {"jsonrpc": "2.0", "id": 8, "method": "thumbnail", "params": {"id": 7, "large": true}}}
 {"recv": {"jsonrpc": "2.0", "id": 8, "result": {"url": "data:image/png;base64,iVBORw0KGgo="}}}
 {"send": {"jsonrpc": "2.0", "id": 9, "method": "thumbnail", "params": {"id": 8}}}
 {"recv": {"jsonrpc": "2.0", "id": 9, "result": {"url": ""}}}

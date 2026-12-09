@@ -140,7 +140,7 @@ class FakeApi:
         self._note("reveal", file_id)
         return {"ok": True} if file_id == 7 else {"ok": False, "error": "That file isn't there any more."}
 
-    def thumbnail(self, file_id):
+    def thumbnail(self, file_id, *, large=False):
         return {"url": "data:image/png;base64,iVBORw0KGgo=" if file_id == 7 else ""}
 
     def here_folder(self):

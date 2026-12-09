@@ -8,6 +8,7 @@ import 'package:nobad_find/engine/models/result.dart';
 import 'package:nobad_find/features/bar/bar_window.dart' show BarPreview;
 import 'package:nobad_find/platform/window.dart';
 
+import 'package:nobad_find/widgets/common.dart' show ResultThumb;
 import 'package:nobad_find/widgets/pressable.dart';
 
 import '../support/fake_engine.dart';
@@ -44,7 +45,7 @@ void main() {
     expect(find.textContaining('report '), findsWidgets);
     expect(find.textContaining('30 results', findRichText: true), findsOneWidget);
     expect(w.fits.last, 8);
-    expect(find.text('Enter opens · Ctrl+Enter shows in folder · Alt+Enter full window · Esc hides'), findsOneWidget);
+    expect(find.byType(TextField).hitTestable(), findsOneWidget);
 
     await type(tester, '');
     expect(w.fits.last, 0);
@@ -126,7 +127,7 @@ void main() {
     expect(engine.opened, hasLength(1));
   });
 
-  testWidgets('crowded bar reserves a visible file row', (tester) async {
+  testWidgets('crowded search context scrolls away while the field stays pinned', (tester) async {
     final engine = FakeEngine(files: manyFiles(30))
       ..searchNeeds = const [SearchNeed(model: 'photo', state: 'off', text: 'Photo search is off')]
       ..searchActions = [
@@ -134,7 +135,15 @@ void main() {
       ];
     await pumpBar(tester, engine);
     await type(tester, 'report pdf');
-    expect(tester.getSize(find.byType(ListView)).height, greaterThanOrEqualTo(BarSize.row - 1));
+    final list = find.byType(ListView);
+    final field = find.byType(TextField);
+    final fieldTop = tester.getTopLeft(field);
+    expect(tester.getSize(list).height, greaterThan(BarSize.row * 6));
+    expect(find.text('Action 0').hitTestable(), findsOneWidget);
+    await tester.drag(list, const Offset(0, -270));
+    await tester.pumpAndSettle();
+    expect(find.text('Action 0').hitTestable(), findsNothing);
+    expect(tester.getTopLeft(field), fieldTop);
     expect(tester.takeException(), isNull);
   });
 
@@ -153,7 +162,7 @@ void main() {
     await type(tester, 'tax');
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump(const Duration(milliseconds: 200)); // the bar fades, then hides
+    await tester.pump(const Duration(milliseconds: 200));
     expect(engine.opened, [2]);
     expect(w.calls, ['hide']);
 
@@ -224,6 +233,21 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpAndSettle();
     expect(tester.widget<BarPreview>(preview).result.id, isNot(first));
+  });
+
+  testWidgets('image preview uses the pane width and fits the whole photo', (tester) async {
+    final engine = FakeEngine(files: const [
+      FileResult(id: 42, name: 'coast.png', kind: 'image'),
+    ]);
+    await pumpBar(tester, engine, rows: BarSize.previewRows);
+    await type(tester, 'coast');
+    await tester.pump(const Duration(milliseconds: 70));
+    final thumb = tester.widget<ResultThumb>(find.byType(ResultThumb));
+    expect(thumb.fit, BoxFit.contain);
+    expect(thumb.large, isTrue);
+    expect(thumb.size, greaterThan(BarSize.preview - 32));
+    expect(thumb.height, greaterThan(100));
+    expect(engine.thumbsAsked, [42]);
   });
 
   testWidgets('compact PDF preview requests a thumbnail even with a matching snippet', (tester) async {

@@ -351,9 +351,16 @@
       }
     },
     "thumbnail": {
-      "description": "A small preview from Windows' thumbnail cache for photos, videos and PDFs: a data: URL, or \"\" when there is none.",
+      "description": "A preview from Windows' thumbnail cache for photos, videos and PDFs. Set large for the selected image in the shortcut preview pane.",
       "params": {
-        "$ref": "#/$defs/id_params"
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer"},
+          "large": {"type": "boolean"}
+        },
+        "required": ["id"],
+        "additionalProperties": false,
+        "examples": [{"id": 7}, {"id": 7, "large": true}]
       },
       "result": {
         "type": "object",

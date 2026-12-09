@@ -60,7 +60,7 @@ Future<Object?> make(EngineClient c, String m, Map<String, Object?> p) {
       return c.pathOf(id);
     case 'thumbnail' when id is int:
       c.clearThumbs();
-      return c.thumbnail(id);
+      return c.thumbnail(id, large: p['large'] == true);
     case 'here_folder':
       return c.hereFolder();
     case 'to_main' when p['text'] is String && (p['filters'] == null || p['filters'] is Map):
