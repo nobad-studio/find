@@ -460,7 +460,7 @@ class FakeEngine implements EngineApi {
   });
 
   @override
-  Future<Uint8List?> thumbnail(int id) async {
+  Future<Uint8List?> thumbnail(int id, {bool large = false}) async {
     thumbsAsked.add(id);
     if (!live) return null;
     final f = _file(id);

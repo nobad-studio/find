@@ -395,7 +395,7 @@ class Api:
             return {"ok": False, "error": "That file isn't there any more."}
         return {"ok": reveal_in_explorer(p)}
 
-    def thumbnail(self, file_id):
+    def thumbnail(self, file_id, *, large=False):
         """A small preview of one result (photo, video, PDF) from Windows' thumbnail cache, or ""."""
         if not isinstance(file_id, int) or isinstance(file_id, bool):
             return {"url": ""}
@@ -404,7 +404,7 @@ class Api:
             return {"url": ""}
         if scope.Rules.from_settings(self._settings).names_only(row[0][0]):
             return {"url": ""}                      # a preview is the content: secrets are names only
-        return {"url": thumbs.data_url(row[0][0], row[0][2])}
+        return {"url": thumbs.data_url(row[0][0], row[0][2], large=large)}
 
     def here_folder(self):
         """For the filter bar: the folder "here" means right now ('' if NOBAD Find wasn't opened from one)."""

@@ -1,5 +1,17 @@
 # NOBAD Find changelog
 
+## 1.3.5 · 2026-12-09
+
+### Fixed
+
+- The Windows shortcut has one smooth, rounded edge in both its compact and expanded states.
+- Search chips, suggestions and actions scroll with matches. The search field stays in view.
+
+### Changed
+
+- The shortcut follows the See-through window setting and Windows Transparency effects. Its tinted surface lets the desktop show through.
+- The selected photo gets a larger Windows thumbnail and fits in the preview pane without cropping.
+
 ## 1.3.4 · 2026-12-08
 
 ### Fixed

@@ -64,7 +64,7 @@ class PipeEngine implements EngineApi {
   }
 
   @override
-  Future<Uint8List?> thumbnail(int id) => _pipe.thumbnail(id);
+  Future<Uint8List?> thumbnail(int id, {bool large = false}) => _pipe.thumbnail(id, large: large);
 
   @override
   Future<String> pathOf(int id) async {

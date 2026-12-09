@@ -75,7 +75,7 @@ abstract class EngineApi {
   Future<ActionResult> reveal(int id);
 
   /// A small preview (PNG/JPEG/BMP bytes) from Windows' thumbnail cache, or null.
-  Future<Uint8List?> thumbnail(int id);
+  Future<Uint8List?> thumbnail(int id, {bool large = false});
   Future<String> pathOf(int id);
 
   /// Remove from the index and keep it out (adds it to Never index).

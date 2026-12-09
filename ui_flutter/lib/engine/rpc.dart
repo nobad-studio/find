@@ -202,7 +202,8 @@ class EngineClient {
   final _link = ValueNotifier(Link.connecting);
   final _events = StreamController<EngineEvent>.broadcast();
   final _thumbs = <int, Uint8List?>{}; // insertion-ordered: the first key is the least recently used
-  final _thumbsInFlight = <int, Future<Uint8List?>>{};
+  final _largeThumbs = <int, Uint8List?>{};
+  final _thumbsInFlight = <(int, bool), Future<Uint8List?>>{};
   static const _thumbCache = 300;
   RpcSession? _rpc;
   EngineStatus? _last;
@@ -284,7 +285,7 @@ class EngineClient {
         });
         _rpc = rpc;
         attempt = 0;
-        _thumbs.clear(); // the index may have changed while we were away
+        clearThumbs(); // the index may have changed while we were away
         _link.value = Link.connected;
         unawaited(rpc.call('status').then((s) => _event(StatusEvent(EngineStatus.fromJson(s))), onError: (_) {}));
         // what the window really is: a new connection counts as not shown until it says so
@@ -330,7 +331,10 @@ class EngineClient {
   static const notServed = "This version of NOBAD Find's engine can't do that yet. Update NOBAD Find.";
 
   /// Forget every preview (after a wipe, a forget, or a reconnect).
-  void clearThumbs() => _thumbs.clear();
+  void clearThumbs() {
+    _thumbs.clear();
+    _largeThumbs.clear();
+  }
 
   Future<ActionResult> _ok(String method, [Map<String, Object?> params = const {}, bool wait = true]) async =>
       ActionResult.fromJson(await call(method, params, wait));
@@ -348,6 +352,7 @@ class EngineClient {
   Future<ActionResult> forget(int id) async {
     final r = await _ok('forget', {'id': id});
     _thumbs.remove(id);
+    _largeThumbs.remove(id);
     return r;
   }
 
@@ -426,7 +431,7 @@ class EngineClient {
   Future<ActionResult> rescan() => _ok('rescan');
   Future<ActionResult> wipe(String confirm) async {
     final r = await _ok('wipe', {'confirm': confirm});
-    if (r.ok) _thumbs.clear();
+    if (r.ok) clearThumbs();
     return r;
   }
 
@@ -492,27 +497,30 @@ class EngineClient {
   Future<VisionAnswer> visionCancel() => _vision('vision_cancel', const {});
   Future<VisionAnswer> visionKeep(int fileId, String text) => _vision('vision_keep', {'file_id': fileId, 'text': _cap(text)});
 
-  Future<Uint8List?> thumbnail(int id) {
-    if (_thumbs.containsKey(id)) {
-      final v = _thumbs.remove(id);
-      _thumbs[id] = v; // most recently used last
+  Future<Uint8List?> thumbnail(int id, {bool large = false}) {
+    final thumbs = large ? _largeThumbs : _thumbs;
+    final limit = large ? 12 : _thumbCache;
+    final key = (id, large);
+    if (thumbs.containsKey(id)) {
+      final v = thumbs.remove(id);
+      thumbs[id] = v; // most recently used last
       return Future.value(v);
     }
-    return _thumbsInFlight[id] ??= () async {
+    return _thumbsInFlight[key] ??= () async {
       Uint8List? bytes;
       try {
-        final r = await call('thumbnail', {'id': id});
+        final r = await call('thumbnail', {'id': id, if (large) 'large': true});
         bytes = decodeImageDataUrl(r is Map ? r['url'] : null);
       } on EngineOffline {
         return null; // not cached: try again when it's back
       } catch (_) {
         bytes = null;
       } finally {
-        _thumbsInFlight.remove(id);
+        _thumbsInFlight.remove(key);
       }
-      _thumbs[id] = bytes;
-      while (_thumbs.length > _thumbCache) {
-        _thumbs.remove(_thumbs.keys.first);
+      thumbs[id] = bytes;
+      while (thumbs.length > limit) {
+        thumbs.remove(thumbs.keys.first);
       }
       return bytes;
     }();

@@ -8,6 +8,8 @@ import collections
 import os
 import threading
 
+LARGE_SIZE = 384
+LARGE_MAX_BYTES = 640 * 1024                    # stays below the 1 MiB pipe limit after base64
 SIZE = 96                                       # px; shown at 48 px, sharp on high-DPI screens
 KINDS = {"image", "video", "pdf"}
 TYPES = {"image/bmp", "image/png", "image/jpeg"}
@@ -15,29 +17,34 @@ MAX_BYTES = 256 * 1024
 _cache = collections.OrderedDict()              # (path, mtime) -> data URL ("" = Windows has no preview)
 _lock = threading.Lock()
 CACHE_SIZE = 400
+_large_cache = collections.OrderedDict()
+LARGE_CACHE_SIZE = 12
 
 
 def clear():
     """Every preview out of memory (Wipe)."""
     with _lock:
         _cache.clear()
+        _large_cache.clear()
 
 
-def data_url(path, mtime):
+def data_url(path, mtime, *, large=False):
+    cache = _large_cache if large else _cache
+    limit = LARGE_CACHE_SIZE if large else CACHE_SIZE
     key = (path, mtime)
     with _lock:
-        if key in _cache:
-            _cache.move_to_end(key)
-            return _cache[key]
-    url = _make(path)
+        if key in cache:
+            cache.move_to_end(key)
+            return cache[key]
+    url = (_make(path, LARGE_SIZE, LARGE_MAX_BYTES) or data_url(path, mtime)) if large else _make(path)
     with _lock:
-        _cache[key] = url
-        while len(_cache) > CACHE_SIZE:
-            _cache.popitem(last=False)
+        cache[key] = url
+        while len(cache) > limit:
+            cache.popitem(last=False)
     return url
 
 
-def _make(path):
+def _make(path, size=SIZE, limit=MAX_BYTES):
     if not os.path.isfile(path):
         return ""
     try:
@@ -45,8 +52,8 @@ def _make(path):
         from winrt.windows.storage.fileproperties import ThumbnailMode, ThumbnailOptions
         from winrt.windows.storage.streams import DataReader
         f = StorageFile.get_file_from_path_async(path).get()
-        th = f.get_thumbnail_async(ThumbnailMode.SINGLE_ITEM, SIZE, ThumbnailOptions.RESIZE_THUMBNAIL).get()
-        if th is None or th.content_type not in TYPES or not 0 < th.size <= MAX_BYTES:
+        th = f.get_thumbnail_async(ThumbnailMode.SINGLE_ITEM, size, ThumbnailOptions.RESIZE_THUMBNAIL).get()
+        if th is None or th.content_type not in TYPES or not 0 < th.size <= limit:
             return ""
         r = DataReader(th.get_input_stream_at(0))
         n = r.load_async(th.size).get()

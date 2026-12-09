@@ -26,7 +26,6 @@ abstract final class WindowLook {
   static const _captionColor = 35; // DWMWA_CAPTION_COLOR
   static const _backdrop = 38; // DWMWA_SYSTEMBACKDROP_TYPE
   static const _backdropNone = 1, _backdropMica = 2, _backdropAcrylic = 3;
-  static const _corner = 33; // DWMWA_WINDOW_CORNER_PREFERENCE: 2 = round
   static const _colorDefault = 0xFFFFFFFF;
 
   static int Function(int, int, Pointer<Void>, int)? _set;
@@ -53,20 +52,15 @@ abstract final class WindowLook {
 
   /// Applies the theme to [hwnd]. Returns true when Windows took the glass (so the UI may draw see-through).
   /// Glass is Acrylic in both styles, a frosted view of the desktop behind the window drawn by Windows (macOS-like
-  /// vibrancy), and Mica when Windows refuses Acrylic. The shortcut uses a solid surface so DWM cannot
-  /// paint a rectangular backdrop outside the custom region.
-  static bool apply(int hwnd, {required bool dark, required bool glass, required int canvasRgb, bool shortcut = false}) {
+  /// vibrancy), and Mica when Windows refuses Acrylic.
+  static bool apply(int hwnd, {required bool dark, required bool glass, required int canvasRgb}) {
     if (hwnd == 0 || !_load()) return false;
     return using((a) {
       final v = a<Uint32>();
       v.value = dark ? 1 : 0;
       _set!(hwnd, _darkMode, v.cast(), 4);
-      if (shortcut) {
-        v.value = 2;
-        _set!(hwnd, _corner, v.cast(), 4);
-      }
       var tookGlass = false;
-      if (glass && !shortcut) {
+      if (glass) {
         v.value = _backdropAcrylic;
         tookGlass = _set!(hwnd, _backdrop, v.cast(), 4) == 0; // fails before Windows 11 22H2
         if (!tookGlass) {

@@ -6,7 +6,7 @@ import re
 
 from ...browsersearch import FILTER_BROWSER, visited_ok
 from ...search import FILTER_DAYS, FILTER_KINDS, FILTER_SIZES, SORTS
-from ..protocol import INVALID_PARAMS, RpcError, int_param, ok, str_param
+from ..protocol import INVALID_PARAMS, RpcError, bool_param, int_param, ok, str_param
 
 CHANNEL = re.compile(r"^[a-z][a-z0-9_]{0,15}$")     # which search of a UI: main, home, bar...
 MAX_TEXT = 2000                     # characters of typed text (search keeps the first 500)
@@ -132,7 +132,10 @@ def methods(api, events=None):
         return {"ok": bool(r.get("ok")), "saved": bool(r.get("saved"))}
 
     def thumbnail(params, conn=None):
-        return {"url": str((api.thumbnail(int_param(params)) or {}).get("url") or "")}
+        file_id = int_param(params)
+        large = bool_param(params, "large") if "large" in params else False
+        reply = api.thumbnail(file_id, large=True) if large else api.thumbnail(file_id)
+        return {"url": str((reply or {}).get("url") or "")}
 
     def to_main(params, conn=None):
         """The quick find bar's Alt+Enter: the main window comes up with the same words typed in."""

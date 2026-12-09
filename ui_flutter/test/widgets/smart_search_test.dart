@@ -204,7 +204,7 @@ void main() {
       await typeBar(tester, 'report');
       expect(w.fits.last, BarSize.maxRows); // never taller than 8 rows
       expect(find.textContaining('30 results', findRichText: true), findsOneWidget);
-      expect(find.textContaining('Alt+Enter opens them in NOBAD Find', findRichText: true), findsOneWidget);
+      expect(find.textContaining('Alt+Enter opens in Find', findRichText: true), findsOneWidget);
       for (var i = 0; i < 20; i++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
         await tester.pump();

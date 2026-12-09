@@ -72,7 +72,7 @@ they're about, and tells you why each result matched.
   Closing the window (or Esc) stops indexing and every worker; one small idle process stays so the hotkey works.
   **Settings → Performance → Keep indexing in the background** keeps indexing after closing; **Settings → About →
   Quit** stops it completely.
-- **Quick find bar** on **Ctrl+Shift+Space** by default. The floating bar expands from a pill into a rounded results panel and previews the selected file. Its compact preview can show a thumbnail alongside a matching excerpt.
+- **Quick find bar** on **Ctrl+Shift+Space** by default. The floating bar expands from a pill into a smooth, rounded results panel. The search field stays in view while query chips, suggestions, actions and matches scroll together. The preview fits the whole photo and can show matching text for documents. With **See-through window** and Windows Transparency effects enabled, the shortcut uses a translucent tint.
   If the search engine stops, the main window offers **Restart engine**.
   **Alt+F** opens the same filters as the main window. Enter opens a result, Ctrl+Enter shows it in its folder,
   and Alt+Enter sends the query and filters to the full window. Esc dismisses the bar after closing suggestions or filters.

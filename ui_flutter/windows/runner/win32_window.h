@@ -78,6 +78,13 @@ class Win32Window {
   friend class WindowClassRegistrar;
 
   bool popup_ = false;
+  void SyncPopupEdge(HWND hwnd);
+  HWND popup_edge_ = nullptr;
+  SIZE edge_size_{};
+  UINT edge_dpi_ = 0;
+  bool updating_edge_ = false;
+  DWORD popup_rgb_ = 0x161922;
+  BYTE popup_opacity_ = 255;
 
   // OS callback called by message pump. Handles the WM_NCCREATE message which
   // is passed when the non-client area is being created and enables automatic
