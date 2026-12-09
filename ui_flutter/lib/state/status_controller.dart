@@ -185,7 +185,7 @@ class StatusController extends ChangeNotifier {
           onUpdateFound?.call(state);
         }
       case ShowEvent() || NoticeEvent() || HereEvent() || QuittingEvent() || ModelsEvent() || VisionEvent() ||
-          NotificationEvent():
+          NotificationEvent() || SearchPreviewEvent():
         return;
     }
     _changed();
