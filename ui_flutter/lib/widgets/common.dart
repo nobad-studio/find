@@ -108,6 +108,7 @@ class ResultThumb extends StatefulWidget {
     this.size = 56,
     this.height,
     this.fit = BoxFit.cover,
+    this.large = false,
     this.loadDelay = Duration.zero,
   });
   final EngineApi engine;
@@ -115,6 +116,7 @@ class ResultThumb extends StatefulWidget {
   final double size;
   final double? height;
   final BoxFit fit;
+  final bool large;
   final Duration loadDelay;
 
   @override
@@ -134,7 +136,7 @@ class _ResultThumbState extends State<ResultThumb> {
   @override
   void didUpdateWidget(ResultThumb old) {
     super.didUpdateWidget(old);
-    if (old.result.id != widget.result.id) {
+    if (old.result.id != widget.result.id || old.large != widget.large) {
       _bytes = null;
       _ask();
     }
@@ -152,8 +154,9 @@ class _ResultThumbState extends State<ResultThumb> {
 
   void _load() {
     final id = widget.result.id;
-    widget.engine.thumbnail(id).then((b) {
-      if (mounted && b != null && widget.result.id == id) setState(() => _bytes = b);
+    final large = widget.large;
+    widget.engine.thumbnail(id, large: large).then((b) {
+      if (mounted && b != null && widget.result.id == id && widget.large == large) setState(() => _bytes = b);
     }, onError: (_) {});
   }
 

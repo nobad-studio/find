@@ -127,7 +127,7 @@ BAD = {
     "to_main": [{"text": 5}, {"text": "x" * 2001}],
     "open": [{"id": "C:\\Windows\\notepad.exe"}, {"id": True}, {}, {"path": "C:\\Windows\\notepad.exe"}],
     "reveal": [{"id": "C:\\Windows"}, {"id": 1.5}, {}],
-    "thumbnail": [{"id": "C:\\x.jpg"}, {}],
+    "thumbnail": [{"id": 7, "large": 384}, {"id": "C:\\x.jpg"}, {}],
     "path_of": [{"id": "7"}, {}],
     "forget": [{"id": None}, {}],
     "pause_for": [{"seconds": "60"}, {"seconds": True}, {}, {"seconds": 0}, {"seconds": -60}],
@@ -202,8 +202,13 @@ def test_bad_vision_params_never_reach_the_api():
 
 def test_files_are_named_by_result_id_only():
     for m in ("open", "reveal", "thumbnail", "path_of", "forget"):
-        props = CHECK.resolve(METHODS["methods"][m]["params"]["$ref"], "methods.schema.json")[0]["properties"]
-        assert set(props) == {"id"} and props["id"]["type"] == "integer"
+        params = METHODS["methods"][m]["params"]
+        if "$ref" in params:
+            params = CHECK.resolve(params["$ref"], "methods.schema.json")[0]
+        props = params["properties"]
+        assert set(props) == ({"id", "large"} if m == "thumbnail" else {"id"})
+        assert props["id"]["type"] == "integer"
+        assert params["additionalProperties"] is False
 
 
 def test_wipe_and_quit_need_their_confirm_words():

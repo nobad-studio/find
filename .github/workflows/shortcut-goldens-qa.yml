@@ -73,10 +73,19 @@ jobs:
           $backdrop.FormBorderStyle = 'None'
           $backdrop.WindowState = 'Maximized'
           $backdrop.BackColor = [Drawing.Color]::FromArgb(242, 222, 191)
+          $backdrop.TopMost = $true
+          $backdrop.Add_Paint({
+            param($form, $event)
+            $pale = [Drawing.Color]::FromArgb(242, 222, 191)
+            $sea = [Drawing.Color]::FromArgb(60, 118, 148)
+            $gradient = [Drawing.Drawing2D.LinearGradientBrush]::new($form.ClientRectangle, $pale, $sea, 38.0)
+            try { $event.Graphics.FillRectangle($gradient, $form.ClientRectangle) }
+            finally { $gradient.Dispose() }
+          })
           $backdrop.Show()
           $backdrop.Refresh()
           [Windows.Forms.Application]::DoEvents()
-          $env:NOBAD_FIND_UI_DEMO = 'tax|'
+          $env:NOBAD_FIND_UI_DEMO = 'beach|'
           $proc = Start-Process $ui -ArgumentList '--bar' -PassThru
           function Capture($name, $hwnd, $rect) {
             $script:edge = [IntPtr]::Zero
@@ -146,7 +155,8 @@ jobs:
               Write-Output "WIDGET_BYTES $name $i $($bytes.Substring($i, [Math]::Min(500, $bytes.Length - $i)))"
             }
           }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: shortcut-windows-qa
           path: |

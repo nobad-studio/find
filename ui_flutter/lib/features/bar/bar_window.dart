@@ -194,7 +194,7 @@ class _BarWindowState extends State<BarWindow> {
     });
   }
 
-  /// ↑/↓ moved the selection: scroll the list so the selected row is in view (every row is BarSize.row tall).
+  /// Keep the keyboard selection in view below the scrollable search context.
   void _follow() {
     final target = (find.serial, find.selected);
     if (target == _followed) return;
@@ -418,9 +418,8 @@ class _BarWindowState extends State<BarWindow> {
     final paused = widget.engine.lastStatus?.isPaused ?? false;
     return [
       for (final action in actionItems.skip(actionRows)) _item(action.title, () => _runBarAction(action)),
-      _item('Open NOBAD Find', () {
-        unawaited(_toMain());
-      }),
+      _item('Open NOBAD Find', () => unawaited(_toMain()),
+          shortcut: const SingleActivator(LogicalKeyboardKey.enter, alt: true)),
       _item('Settings', () => _openPage('settings')),
       _item('Index', () => _openPage('index')),
       _item(paused ? 'Resume' : 'Pause for 1 hour', () {
@@ -444,8 +443,10 @@ class _BarWindowState extends State<BarWindow> {
     _settling = true;
     _settle?.cancel();
     _settle = Timer(const Duration(milliseconds: 400), () => _settling = false);
-    _filtersOpen = false;
-    _filterMenu = false;
+    setState(() {
+      _filtersOpen = false;
+      _filterMenu = false;
+    });
     _quiet = true;
     box.clear();
     find.clearFilters();
@@ -462,14 +463,15 @@ class _BarWindowState extends State<BarWindow> {
     _visible = false;
     unawaited(widget.engine.uiHidden('bar').catchError((Object _) {}));
     widget.window.hide();
-    _filtersOpen = false;
-    _filterMenu = false;
+    setState(() {
+      _filtersOpen = false;
+      _filterMenu = false;
+    });
     _quiet = true;
     box.clear();
     find.clearFilters();
     _quiet = false;
     sug.close();
-    if (mounted) setState(() {});
   }
 
   Future<void> _act({bool reveal = false}) async {
@@ -724,87 +726,78 @@ class _Field extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = NbColors.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Stack(
+      padding: const EdgeInsets.symmetric(horizontal: 22),
+      child: Row(
         children: [
-          Positioned.fill(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Row(
-                children: [
-                  Builder(
-                    builder: (ctx) => Pressable(
-                      onTap: () {
-                        final b = ctx.findRenderObject() as RenderBox?;
-                        onMark(b == null ? Offset.zero : b.localToGlobal(Offset(0, b.size.height + 6)));
-                      },
-                      semanticLabel: 'NOBAD Find menu',
-                      tooltip: 'NOBAD Find menu',
-                      canRequestFocus: false,
-                      ringRadius: NbRadius.controlAll,
-                      builder: (context, p) => AnimatedScale(
-                        scale: p.lit ? 1.06 : 1,
-                        duration: NbMotion.of(context, NbMotion.fast),
-                        child: const NbMark(size: 21),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  SearchingRing(
-                    searching: find.searching,
-                    color: c.smoke ? c.text : c.orange,
-                    size: 17,
-                    child: NbIcon(NbGlyph.search, size: 17, color: c.smoke ? c.text : c.orange),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: RepaintBoundary(
-                      child: TextField(
-                        controller: box,
-                        focusNode: focus,
-                        autofocus: true,
-                        cursorColor: c.orange,
-                        textInputAction: TextInputAction.search,
-                        inputFormatters: [LengthLimitingTextInputFormatter(maxTextLength)],
-                        style: NbType.text(16, c.text),
-                        decoration: InputDecoration(
-                          isCollapsed: true,
-                          border: InputBorder.none,
-                          hintText: 'Find a file',
-                          hintStyle: NbType.text(16, c.dim),
-                        ),
-                      ),
-                    ),
-                  ),
-                  ListenableBuilder(
-                    listenable: box,
-                    builder: (context, _) => box.text.isEmpty
-                        ? const SizedBox.shrink()
-                        : Pressable(
-                            tooltip: 'Clear search',
-                            semanticLabel: 'Clear search',
-                            onTap: () {
-                              box.clear();
-                              focus.requestFocus();
-                            },
-                            builder: (context, state) => Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              child: NbIcon(NbGlyph.close, size: 14, color: state.lit ? c.text : c.muted),
-                            ),
-                          ),
-                  ),
-                  ListenableBuilder(
-                    listenable: find,
-                    builder: (context, _) => NbChipButton(
-                      'Filters',
-                      icon: NbGlyph.sliders,
-                      on: filtersOpen || !find.filters.isEmpty,
-                      tooltip: 'Filters (Alt+F)',
-                      onTap: onFilters,
-                    ),
-                  ),
-                ],
+          Builder(
+            builder: (ctx) => Pressable(
+              onTap: () {
+                final b = ctx.findRenderObject() as RenderBox?;
+                onMark(b == null ? Offset.zero : b.localToGlobal(Offset(0, b.size.height + 6)));
+              },
+              semanticLabel: 'NOBAD Find menu',
+              tooltip: 'NOBAD Find menu',
+              canRequestFocus: false,
+              ringRadius: NbRadius.controlAll,
+              builder: (context, p) => AnimatedScale(
+                scale: p.lit ? 1.06 : 1,
+                duration: NbMotion.of(context, NbMotion.fast),
+                child: const NbMark(size: 21),
               ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          SearchingRing(
+            searching: find.searching,
+            color: c.smoke ? c.text : c.orange,
+            size: 17,
+            child: NbIcon(NbGlyph.search, size: 17, color: c.smoke ? c.text : c.orange),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: RepaintBoundary(
+              child: TextField(
+                controller: box,
+                focusNode: focus,
+                autofocus: true,
+                cursorColor: c.orange,
+                textInputAction: TextInputAction.search,
+                inputFormatters: [LengthLimitingTextInputFormatter(maxTextLength)],
+                style: NbType.text(16, c.text),
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  hintText: 'Find a file',
+                  hintStyle: NbType.text(16, c.dim),
+                ),
+              ),
+            ),
+          ),
+          ListenableBuilder(
+            listenable: box,
+            builder: (context, _) => box.text.isEmpty
+                ? const SizedBox.shrink()
+                : Pressable(
+                    tooltip: 'Clear search',
+                    semanticLabel: 'Clear search',
+                    onTap: () {
+                      box.clear();
+                      focus.requestFocus();
+                    },
+                    builder: (context, state) => Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      child: NbIcon(NbGlyph.close, size: 14, color: state.lit ? c.text : c.muted),
+                    ),
+                  ),
+          ),
+          ListenableBuilder(
+            listenable: find,
+            builder: (context, _) => NbChipButton(
+              'Filters',
+              icon: NbGlyph.sliders,
+              on: filtersOpen || !find.filters.isEmpty,
+              tooltip: 'Filters (Alt+F)',
+              onTap: onFilters,
             ),
           ),
         ],
@@ -1106,26 +1099,27 @@ class BarPreview extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (r.hasThumb) ...[
-                    Center(
-                      child: ResultThumb(
-                        engine: engine,
-                        result: r,
-                        size: box.maxWidth,
-                        height: (box.maxHeight - 48).clamp(76.0, 200.0),
-                        fit: BoxFit.contain,
-                        loadDelay: const Duration(milliseconds: 65),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
                   Text(
                     r.name,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: NbType.text(13, c.text, weight: FontWeight.w600),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
+                  if (r.hasThumb) ...[
+                    Center(
+                      child: ResultThumb(
+                        engine: engine,
+                        result: r,
+                        size: box.maxWidth,
+                        height: (box.maxHeight - 54).clamp(76.0, r.kind == 'pdf' ? 108.0 : 200.0),
+                        fit: BoxFit.contain,
+                        large: true,
+                        loadDelay: const Duration(milliseconds: 65),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   if (r.snippet.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Text.rich(

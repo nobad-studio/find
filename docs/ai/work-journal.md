@@ -89,3 +89,9 @@ Settings → Models & languages → Model storage now offers **Clean up unfinish
 
 - A native screen capture showed that the DWM Acrylic surface still filled the rectangle outside the custom shortcut corners even with an active rounded window region. The shortcut now uses an opaque theme surface and disables DWM Acrylic and Mica for its window.
 - Sustained automatic pauses also release idle models and trim the engine working set once. Automatic pauses give in-flight indexing work ten seconds before recycling workers, and the search window skips proactive model warm-up while either type of pause is active.
+
+## 2026-12-09 — Windows shortcut appearance and result space
+
+- The 1.3.4 screenshot showed the Windows frame outside the Flutter curve and a binary edge from the native region. The popup now uses one physical-pixel silhouette. A mouse-transparent owned surface blends its boundary with the desktop, and the interactive region covers the opaque interior. The edge is regenerated only for geometry or theme changes and is disposed of when the popup hides.
+- The existing Glass setting and Windows Transparency effects control the shortcut's uniform translucency. The shortcut and main window use different Windows composition paths. The shortcut surface gives up Acrylic blur to avoid the rectangular backdrop.
+- The input stays pinned while query chips, suggestions, actions and results scroll together. The shortcut legend no longer takes space in the field. The selected photo uses the available preview width and keeps its aspect ratio. The optional thumbnail request asks Windows for 384 px, with a 96 px fallback and separate, bounded caches. Search ranking is unchanged.
