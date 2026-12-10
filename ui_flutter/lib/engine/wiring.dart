@@ -42,8 +42,9 @@ class PipeEngine implements EngineApi {
     String text, {
     SearchFilters filters = SearchFilters.none,
     String channel = 'main',
+    int? previewId,
   }) async {
-    final a = await _pipe.search(text, filters: filters, channel: channel);
+    final a = await _pipe.search(text, filters: filters, channel: channel, previewId: previewId);
     if (_known.length > 2000) _known.clear();
     for (final r in a.results) {
       _known[r.id] = r;

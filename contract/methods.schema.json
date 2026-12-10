@@ -82,6 +82,12 @@
           "filters": {
             "$ref": "#/$defs/filters"
           },
+          "preview_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "Optional shortcut request identifier. The engine may send a matching search_preview before the unchanged final answer."
+          },
           "channel": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9_]{0,15}$",

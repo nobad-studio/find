@@ -527,3 +527,10 @@ lines, rewrites the `recv` lines), then review the diff.
 | `10-performance.jsonl` | performance_state, set_settings with the goal and with an older UI's power (mirrored both ways), fast leaving the manual workers unused, a forced backend that isn't installed, reset_safe_defaults (and the state after it) |
 | `11-first-run-setup.jsonl` | setup_offer after the first scan, setup_accept with a wrong consent word, a bad list and a model the offer doesn't list, then a photo and a talk model (with its runtime) and their download events (one failing), the offer after it, setup_later with remind false (Details) and a bad remind, then setup_later and its reminder notification |
 | `09-notifications.jsonl` | notifications_list (empty, three), notification events, a duplicate key not posted, a path kept out of the text, notifications_read (some ids, all, and bad ones), notifications_clear |
+
+### Shortcut search previews
+
+A shortcut search can send a positive integer `preview_id` with `channel: "bar"`. The engine may deliver one
+`search_preview` notification to that same connection with `preview_id` and an `answer` containing exact local
+name matches. It does not need a subscription. The final `search` reply remains authoritative and is unchanged;
+ignore stale previews and never treat an absent preview as an indication that no files match.

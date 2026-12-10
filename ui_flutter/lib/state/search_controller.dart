@@ -27,6 +27,22 @@ class FindController extends ChangeNotifier {
     this.recent,
   }) : _copy = copy ?? _clipboard {
     _sub = engine.events.listen((e) {
+      if (e is SearchPreviewEvent && !_disposed && channel == 'bar' && _busy && e.id == _seq &&
+          !_previewing && e.answer.results.isNotEmpty) {
+        final hadNone = results.isEmpty;
+        final limitRows = limit;
+        final rows = e.answer.results;
+        _answer = limitRows != null && rows.length > limitRows
+            ? e.answer.copyWith(results: rows.sublist(0, limitRows))
+            : e.answer;
+        _previewing = true;
+        _hasAnswer = false;
+        _selected = 0;
+        _picked = false;
+        serial++;
+        if (hadNone) revealSerial++;
+        notifyListeners();
+      }
       if (e is HereEvent && e.path != _here) {
         _here = e.path;
         if (!_disposed) notifyListeners();
@@ -79,6 +95,10 @@ class FindController extends ChangeNotifier {
   Future<void>? _inFlight;
   SearchFilters _answeredFilters = SearchFilters.none;
   bool _hasAnswer = false;
+  bool _previewing = false;
+  bool _picked = false;
+  bool get previewing => _previewing;
+  bool get selectionPicked => _picked;
   bool _disposed = false;
   String _here = '';
 
@@ -161,6 +181,14 @@ class FindController extends ChangeNotifier {
     _timer?.cancel();
     _seq++;
     _inFlight = null;
+    _picked = false;
+    if (_previewing) {
+      _previewing = false;
+      _hasAnswer = false;
+      _answer = SearchAnswer.empty;
+      _selected = 0;
+      if (showingResults && !now) notifyListeners();
+    }
     if (!showingResults) {
       _hasAnswer = false;
       _answer = SearchAnswer.empty;
@@ -203,7 +231,7 @@ class FindController extends ChangeNotifier {
     SearchAnswer a;
     String notice = '';
     try {
-      a = await engine.search(words, filters: filters, channel: channel);
+      a = await engine.search(words, filters: filters, channel: channel, previewId: channel == 'bar' ? my : null);
     } on EngineOffline {
       a = SearchAnswer.empty;
       notice = "NOBAD Find's engine isn't running. Start it and the search comes back.";
@@ -212,7 +240,14 @@ class FindController extends ChangeNotifier {
       notice = e.message;
     }
     if (_disposed || my != _seq) return; // a newer search is on its way
+    final pickedId = _previewing && _picked ? current?.id : null;
     if (a.cancelled) {
+      if (_previewing) {
+        _answer = SearchAnswer.empty;
+        _selected = 0;
+        _picked = false;
+        _previewing = false;
+      }
       // the engine dropped it for a newer one on this channel: keep what is on screen, say nothing
       _busy = false;
       searching.value = false;
@@ -233,7 +268,10 @@ class FindController extends ChangeNotifier {
     if (hadNone && rows.isNotEmpty) revealSerial++;
     if (_sinceKeystroke.isRunning) lastKeystrokeMs = _sinceKeystroke.elapsedMilliseconds;
     _lastMs = clock.elapsedMilliseconds;
-    _selected = 0;
+    final kept = pickedId == null ? -1 : results.indexWhere((r) => r.id == pickedId);
+    _selected = kept < 0 ? 0 : kept;
+    _picked = kept >= 0;
+    _previewing = false;
     _notice = notice.isNotEmpty ? notice : a.error;
     _busy = false;
     searching.value = false;
@@ -250,13 +288,16 @@ class FindController extends ChangeNotifier {
 
   void move(int delta) {
     if (results.isEmpty) return;
+    _picked = true;
     _selected = (_selected + delta) % results.length;
     if (_selected < 0) _selected += results.length;
     notifyListeners();
   }
 
   void select(int i) {
-    if (i < 0 || i >= results.length || i == _selected) return;
+    if (i < 0 || i >= results.length) return;
+    _picked = true;
+    if (i == _selected) return;
     _selected = i;
     notifyListeners();
   }
@@ -309,6 +350,13 @@ class FindController extends ChangeNotifier {
   }
 
   Future<bool> _act(Future<ActionResult> Function(int id) how, String failed) async {
+    final intended = current?.id;
+    if (_previewing) {
+      final seq = _seq;
+      _picked = true;
+      await settle();
+      if (_disposed || seq != _seq || !answerCurrent || current?.id != intended) return false;
+    }
     _remember();
     final r = current;
     if (r == null) return false;
@@ -348,6 +396,7 @@ class FindController extends ChangeNotifier {
 
   /// Shift+Delete: after [confirm] says yes, remove the selected file from the index and keep it out.
   Future<bool> forgetSelected(Future<bool> Function(String question) confirm) async {
+    if (_previewing) return false;
     final r = current;
     if (r == null) return false;
     if (r.isBrowser) return _refuse('Browser items leave the index with "Clear browser data" in Settings > Privacy.');

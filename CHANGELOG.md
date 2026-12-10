@@ -1,5 +1,15 @@
 # NOBAD Find changelog
 
+## 1.4.0 · 2026-12-10
+
+### Added
+
+- The shortcut can show exact local filename matches while the full search continues. The complete results still use the same ranking.
+
+### Fixed
+
+- When more matches arrive, the shortcut keeps the file you picked selected. If that file drops out of the results, Enter won't open a different one.
+
 ## 1.3.5 · 2026-12-09
 
 ### Fixed

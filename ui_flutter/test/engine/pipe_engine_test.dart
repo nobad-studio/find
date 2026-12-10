@@ -169,7 +169,7 @@ class _SlowSearch extends _Unused {
   _SlowSearch(this.next);
   Future<SearchAnswer> next;
   @override
-  Future<SearchAnswer> search(String text, {SearchFilters filters = SearchFilters.none, String channel = 'main'}) =>
+  Future<SearchAnswer> search(String text, {SearchFilters filters = SearchFilters.none, String channel = 'main', int? previewId}) =>
       next;
 }
 

@@ -209,7 +209,7 @@ class FakeEngine implements EngineApi {
   Duration searchDelay = Duration.zero;
 
   @override
-  Future<SearchAnswer> search(String text, {SearchFilters filters = SearchFilters.none, String channel = 'main'}) async {
+  Future<SearchAnswer> search(String text, {SearchFilters filters = SearchFilters.none, String channel = 'main', int? previewId}) async {
     if (searchDelay > Duration.zero) await Future<void>.delayed(searchDelay);
     return _search(text, filters, channel);
   }

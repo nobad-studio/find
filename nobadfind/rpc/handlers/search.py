@@ -117,6 +117,15 @@ def methods(api, events=None):
             raise RpcError(INVALID_PARAMS, "'channel' is a short name: main, home, bar or similar")
         if conn is None:
             return _search_result(api.search(text, filters))
+        # Only the requesting shortcut gets these optional progress records, never other clients.
+        if channel == "bar" and "preview_id" in params:
+            token = int_param(params, "preview_id")
+            if not 0 < token <= 0x7fffffff:
+                raise RpcError(INVALID_PARAMS, "'preview_id' is out of range")
+            def preview(answer):
+                conn.send({"jsonrpc": "2.0", "method": "search_preview",
+                           "params": {"preview_id": token, "answer": _search_result(answer)}})
+            return _search_result(api.search(text, filters, client=id(conn), channel=channel, on_preview=preview))
         # a newer search on this connection and channel cancels this one (the Home list doesn't cancel the box)
         return _search_result(api.search(text, filters, client=id(conn), channel=channel))
 

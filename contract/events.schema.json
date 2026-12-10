@@ -5,6 +5,16 @@
   "description": "JSON-RPC 2.0 notifications (no id) the engine sends to a connection that subscribed to them. Each event below is the schema of its params. A UI ignores an event name it doesn't know. Plain-language descriptions: contract/README.md.",
   "protocol": 1,
   "events": {
+    "search_preview": {
+      "description": "Optional exact local filename results, sent only to the shortcut connection that requested the preview_id on search. No subscription is required. This is not a final response.",
+      "type": "object",
+      "properties": {
+        "preview_id": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "answer": {"$ref": "methods.schema.json#/$defs/search_result"}
+      },
+      "required": ["preview_id", "answer"],
+      "additionalProperties": false
+    },
     "status": {
       "description": "The short status, every 2 s while subscribed.",
       "$ref": "methods.schema.json#/$defs/status_brief"
