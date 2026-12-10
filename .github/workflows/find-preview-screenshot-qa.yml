@@ -1,0 +1,42 @@
+name: Find preview screenshot comparison
+on:
+  push:
+    branches: [qa/find-preview-goldens]
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install pinned Flutter SDK
+        shell: pwsh
+        run: |
+          $sdk = Join-Path $env:RUNNER_TEMP 'flutter'
+          git clone --quiet --branch 3.50.0 --depth 1 https://github.com/flutter/flutter.git $sdk
+          if ($LASTEXITCODE -ne 0) { throw 'Flutter clone failed' }
+          if ((git -C $sdk rev-parse HEAD) -ne 'ab2912035e160d9cad6306df307576da6128ebdb') { throw 'Flutter commit mismatch' }
+          Join-Path $sdk 'bin' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Render and compare existing reference screens
+        working-directory: ui_flutter
+        shell: pwsh
+        run: |
+          flutter config --no-analytics
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          flutter pub get
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          flutter test --reporter expanded test/golden
+          exit $LASTEXITCODE
+      - name: Preserve image differences for review
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: find-preview-windows-screenshot-diffs
+          path: ui_flutter/test/golden/failures/*.png
+          retention-days: 3
+          if-no-files-found: error
