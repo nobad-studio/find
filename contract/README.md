@@ -129,6 +129,7 @@ be `""` when not). Files are always named by a result **`id`** from `search`, ne
 - **`thumbnail`** `{id, large?: bool}` → `{url: string}`: `data:image/png;base64,…` (or jpeg/bmp) from Windows' thumbnail cache for
   photos, videos and PDFs, or `""` (keep the kind badge). With `large: true`, the engine requests a larger thumbnail
   for the selected result and falls back to the standard size.
+- **`text_preview`** `{id}` → `{text: string}`: a short excerpt of already-indexed text for a local result, or `""`.
 - **`path_of`** `{id}` → `{path: string}`: for Copy path; `""` if the file is gone.
 - **`forget`** `{id}` → `Ok`: remove from the index and add to the excluded folders. `ok: false` with an `error`
   the UI shows when it couldn't be kept out (the list holds at most 5000 entries; nothing is removed then). `ok:

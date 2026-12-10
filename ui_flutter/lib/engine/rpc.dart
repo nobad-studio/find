@@ -362,6 +362,8 @@ class EngineClient {
     return r;
   }
 
+  Future<String> textPreview(int id) async =>
+      jStr(jMap(await call('text_preview', {'id': id}))['text']);
   Future<String> pathOf(int id) async => jStr(jMap(await call('path_of', {'id': id}))['path']);
   Future<String> hereFolder() async => jStr(jMap(await call('here_folder'))['path']);
   Future<void> toMain(String text, {SearchFilters? filters}) => call('to_main', {'text': _cap(text), if (filters != null) 'filters': filters.toJson()});

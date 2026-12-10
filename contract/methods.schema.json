@@ -382,6 +382,16 @@
         "additionalProperties": false
       }
     },
+    "text_preview": {
+      "description": "A bounded excerpt of already-indexed local document text by result id. Empty if unavailable.",
+      "params": {"$ref": "#/$defs/id_params"},
+      "result": {
+        "type": "object",
+        "properties": {"text": {"type": "string", "maxLength": 1200}},
+        "required": ["text"],
+        "additionalProperties": false
+      }
+    },
     "here_folder": {
       "description": "The File Explorer folder the hotkey was pressed in (\"here\" in a question), or \"\".",
       "params": {

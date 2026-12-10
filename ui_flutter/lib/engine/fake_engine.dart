@@ -467,6 +467,9 @@ class FakeEngine implements EngineApi {
     return f == null || f.kind != 'image' ? null : _picture(id);
   }
 
+  @override
+  Future<String> textPreview(int id) async => '';
+
   FileResult? _file(int id) => files.where((x) => x.id == id).firstOrNull;
 
   @override

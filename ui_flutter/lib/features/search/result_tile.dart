@@ -23,6 +23,7 @@ import '../../widgets/smooth_scroll.dart';
 import '../../state/talk_controller.dart';
 import 'photo_feedback.dart';
 import 'result_actions.dart';
+import 'selected_text_preview.dart';
 import 'talk_panel.dart';
 
 /// Shared by rows and cards: hover lift, click (Ctrl+click: show in folder), right-click, semantics.
@@ -378,7 +379,7 @@ class DetailPane extends StatelessWidget {
       child: AnimatedSwitcher(
         duration: NbMotion.of(context, const Duration(milliseconds: 240)),
         switchInCurve: const SpringCurve(),
-        layoutBuilder: (current, previous) => Stack(alignment: Alignment.topCenter, children: [...previous, ?current]),
+        layoutBuilder: (current, _) => Stack(alignment: Alignment.topCenter, children: [?current]),
         transitionBuilder: (child, a) => FadeTransition(
           opacity: a,
           child: ScaleTransition(
@@ -400,9 +401,21 @@ class DetailPane extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Center(
-                        child: ResultThumb(engine: engine, result: r, size: 132),
-                      ),
+                      if (r.hasThumb)
+                        LayoutBuilder(
+                          builder: (context, box) => ResultThumb(
+                            key: ValueKey(r.id),
+                            engine: engine,
+                            result: r,
+                            size: box.maxWidth,
+                            height: r.kind == 'pdf' ? 240 : 190,
+                            fit: BoxFit.contain,
+                            large: true,
+                            loadDelay: const Duration(milliseconds: 90),
+                          ),
+                        )
+                      else
+                        Center(child: KindBadge(r.kind, size: 64)),
                       const SizedBox(height: 14),
                       Text(r.name, style: NbType.text(15, c.text, weight: FontWeight.w600, height: 1.3)),
                       if (r.disguised) ...[
@@ -429,6 +442,7 @@ class DetailPane extends StatelessWidget {
                           TextSpan(children: snippetSpans(r.snippet, NbType.text(12.5, c.muted, height: 1.5), c)),
                         ),
                       ],
+                      SelectedTextPreview(engine: engine, result: r),
                       if (r.why.isNotEmpty) ...[
                         const SizedBox(height: 10),
                         Wrap(spacing: 6, runSpacing: 6, children: [for (final w in r.why) WhyChip(w)]),

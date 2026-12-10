@@ -146,6 +146,11 @@ def methods(api, events=None):
         reply = api.thumbnail(file_id, large=True) if large else api.thumbnail(file_id)
         return {"url": str((reply or {}).get("url") or "")}
 
+    def text_preview(params, conn=None):
+        if set(params) - {"id"}:
+            raise RpcError(INVALID_PARAMS, "Only a result id is accepted")
+        return api.text_preview(int_param(params))
+
     def to_main(params, conn=None):
         """The quick find bar's Alt+Enter: the main window comes up with the same words typed in."""
         text = _text(params, "text")
@@ -166,6 +171,7 @@ def methods(api, events=None):
             "open_with": lambda params, conn=None: ok(api.open_with(int_param(params))),
             "reveal": lambda params, conn=None: ok(api.reveal(int_param(params))),
             "thumbnail": thumbnail,
+            "text_preview": text_preview,
             "here_folder": lambda params, conn=None: _path(api.here_folder()),
             "path_of": lambda params, conn=None: _path(api.path_of(int_param(params))),
             "forget": lambda params, conn=None: ok(api.forget(int_param(params))),

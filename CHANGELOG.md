@@ -6,6 +6,9 @@
 
 - The shortcut can show exact local filename matches while the full search continues. The complete results still use the same ranking.
 
+- In the shortcut, one click previews a file; double-click or Enter opens it.
+- Selected results show larger photo, PDF and video previews when Windows provides them, and a short excerpt of already-indexed document text. Previews stay on your PC.
+
 ### Fixed
 
 - When more matches arrive, the shortcut keeps the file you picked selected. If that file drops out of the results, Enter won't open a different one.
