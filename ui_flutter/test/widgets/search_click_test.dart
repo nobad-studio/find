@@ -33,6 +33,7 @@ void main() {
     await pumpApp(tester, engine, size: const Size(1280, 800));
     await type(tester, 'tax');
     await tester.tap(row('tax return 2025.pdf'));
+    await tester.pump(); // Mount the selected pane and start its thumbnail debounce.
     await tester.pump(const Duration(milliseconds: 600));
     final thumb = find.descendant(of: find.byType(DetailPane), matching: find.byType(ResultThumb));
     final badge = find.descendant(of: thumb, matching: find.byType(KindBadge));
@@ -50,6 +51,7 @@ void main() {
     await pumpApp(tester, engine, size: const Size(1280, 800));
     await type(tester, 'tax');
     await tester.tap(row('tax return 2025.pdf'));
+    await tester.pump(); // Mount the selected pane and start its thumbnail debounce.
     await tester.pump(const Duration(milliseconds: 600));
     final thumb = find.descendant(of: find.byType(DetailPane), matching: find.byType(ResultThumb));
     expect(tester.getSize(thumb).height, 132);
