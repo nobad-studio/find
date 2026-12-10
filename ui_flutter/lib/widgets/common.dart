@@ -60,43 +60,28 @@ class KindBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = NbColors.of(context);
     final small = size <= 48;
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
+    Widget frame(Widget child) => Container(
+      width: s,
+      height: widget.height ?? s,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: small ? c.cardHover : null,
-        gradient: small
-            ? null
-            : LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [c.orangeA(c.isDark ? .12 : .08), c.card],
-              ),
+        color: c.shadow,
         border: Border.all(color: c.line),
-        borderRadius: BorderRadius.circular(small ? NbRadius.key.x : NbRadius.tile),
+        borderRadius: NbRadius.rowAll,
       ),
-      child: small
-          ? ExcludeSemantics(
-              child: Text(
-                String.fromCharCode(glyphs[kind] ?? 0xE8A5),
-                textScaler: TextScaler.noScaling,
-                style: TextStyle(
-                  fontFamily: 'Segoe Fluent Icons',
-                  fontFamilyFallback: const ['Segoe MDL2 Assets'],
-                  fontSize: 16,
-                  height: 1,
-                  color: kind == 'folder' ? c.orange : c.muted,
-                ),
-              ),
-            )
-          : Text(
-              kindTag(kind),
-              style: NbType.data(size >= 96 ? 24 : 16, c.orange, weight: FontWeight.w600),
-              maxLines: 1,
-              softWrap: false,
-            ),
+      child: child,
     );
+    final decoded = Image.memory(
+      b,
+      fit: widget.fit,
+      cacheWidth: px,
+      gaplessPlayback: true,
+      frameBuilder: compact == null
+          ? null
+          : (_, child, frameNumber, _) => frameNumber == null ? fallback() : frame(child),
+      errorBuilder: (_, _, _) => compact == null ? KindBadge(widget.result.kind) : fallback(),
+    );
+    return compact == null ? frame(decoded) : decoded;
   }
 }
 
@@ -110,6 +95,7 @@ class ResultThumb extends StatefulWidget {
     this.fit = BoxFit.cover,
     this.large = false,
     this.loadDelay = Duration.zero,
+    this.compactFallbackSize,
   });
   final EngineApi engine;
   final FileResult result;
@@ -118,6 +104,9 @@ class ResultThumb extends StatefulWidget {
   final BoxFit fit;
   final bool large;
   final Duration loadDelay;
+
+  /// When set, reserve this badge size instead of the full frame until a thumbnail decodes.
+  final double? compactFallbackSize;
 
   @override
   State<ResultThumb> createState() => _ResultThumbState();
@@ -171,7 +160,10 @@ class _ResultThumbState extends State<ResultThumb> {
     final c = NbColors.of(context);
     final b = _bytes;
     final s = widget.size;
+    final compact = widget.compactFallbackSize;
+    Widget fallback() => KindBadge(widget.result.kind, size: compact!);
     if (b == null) {
+      if (compact != null) return fallback();
       if (widget.height case final height?) {
         return SizedBox(width: s, height: height, child: Center(child: KindBadge(widget.result.kind)));
       }
