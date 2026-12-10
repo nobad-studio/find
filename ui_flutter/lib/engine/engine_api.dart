@@ -76,6 +76,8 @@ abstract class EngineApi {
 
   /// A small preview (PNG/JPEG/BMP bytes) from Windows' thumbnail cache, or null.
   Future<Uint8List?> thumbnail(int id, {bool large = false});
+  /// A short excerpt of already-indexed local text, or an empty string when unavailable.
+  Future<String> textPreview(int id);
   Future<String> pathOf(int id);
 
   /// Remove from the index and keep it out (adds it to Never index).

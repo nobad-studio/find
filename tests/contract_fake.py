@@ -143,6 +143,9 @@ class FakeApi:
     def thumbnail(self, file_id, *, large=False):
         return {"url": "data:image/png;base64,iVBORw0KGgo=" if file_id == 7 else ""}
 
+    def text_preview(self, file_id):
+        return {"text": "An indexed document excerpt." if file_id == 7 else ""}
+
     def here_folder(self):
         return {"path": self.here}
 

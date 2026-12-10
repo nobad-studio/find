@@ -8,21 +8,25 @@ import 'package:flutter/widgets.dart';
 import '../../app/theme/colors.dart';
 import '../../app/theme/tokens.dart';
 import '../../app/theme/typography.dart';
+import '../../engine/engine_api.dart';
 import '../../engine/models/result.dart';
 import '../../widgets/common.dart';
 import '../../widgets/controls.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/icons.dart';
 import '../../widgets/pressable.dart';
+import 'selected_text_preview.dart';
 
 class PreviewStrip extends StatelessWidget {
   const PreviewStrip({
     super.key,
+    required this.engine,
     required this.result,
     required this.onOpen,
     required this.onReveal,
     required this.onClose,
   });
+  final EngineApi engine;
   final FileResult result;
   final VoidCallback onOpen;
   final VoidCallback onReveal;
@@ -47,6 +51,19 @@ class PreviewStrip extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
         child: Row(
           children: [
+            if (r.hasThumb) ...[
+              ResultThumb(
+                key: ValueKey(r.id),
+                engine: engine,
+                result: r,
+                size: 96,
+                height: 72,
+                fit: BoxFit.contain,
+                large: true,
+                loadDelay: const Duration(milliseconds: 90),
+              ),
+              const SizedBox(width: 10),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -60,6 +77,7 @@ class PreviewStrip extends StatelessWidget {
                   ),
                   TailText(r.dir, textAlign: TextAlign.left, style: NbType.data(11.5, c.muted)),
                   Text(facts, maxLines: 1, overflow: TextOverflow.ellipsis, style: NbType.data(11.5, c.dim)),
+                  SelectedTextPreview(engine: engine, result: r, maxLines: 2, compact: true),
                 ],
               ),
             ),

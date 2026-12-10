@@ -691,6 +691,7 @@ class _SearchScreenState extends State<SearchScreen> {
                           child: show
                               ? PreviewStrip(
                                   key: const ValueKey('preview-strip'),
+                                  engine: s.engine,
                                   result: r,
                                   onOpen: _open,
                                   onReveal: () => _open(reveal: true),

@@ -407,6 +407,25 @@ class Api:
             return {"url": ""}                      # a preview is the content: secrets are names only
         return {"url": thumbs.data_url(row[0][0], row[0][2], large=large)}
 
+    def text_preview(self, file_id):
+        """Read a bounded excerpt of text already indexed for this local result; never open a file here."""
+        if type(file_id) is not int or not 0 < file_id < 2**63:
+            return {"text": ""}
+        row = self._store.q(
+            "SELECT f.path, f.ext, f.kind, substr(c.body, 1, 1200) FROM files f JOIN chunks c ON c.file_id=f.id "
+            "WHERE f.id=? AND f.text_mtime=f.mtime AND c.ord>=0 ORDER BY c.ord LIMIT 1",
+            (file_id,),
+        )
+        if not row:
+            return {"text": ""}
+        path, ext, kind, body = row[0]
+        if kind not in {"pdf", "document", "spreadsheet", "slides", "text", "code", "email", "ebook"}:
+            return {"text": ""}
+        rules = scope.Rules.from_settings(self._settings)
+        if ext not in READABLE_EXT or scope.app_file(path) or rules.names_only(path):
+            return {"text": ""}
+        return {"text": (body or "").strip()}
+
     def here_folder(self):
         """For the filter bar: the folder "here" means right now ('' if NOBAD Find wasn't opened from one)."""
         return {"path": self.here}

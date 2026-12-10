@@ -85,3 +85,34 @@ def test_previews_only_by_result_id(tmp_path):
 def test_memory_is_safe():
     if winapi.WIN:
         assert winapi.memory_mb() > 0
+
+
+def test_document_previews_use_only_current_indexed_text(tmp_path):
+    from nobadfind import api as api_mod, settings
+
+    s = Store(str(tmp_path / "i.db"), encrypt=False)
+    try:
+        cases = [
+            (r"C:\notes\report.docx", ".docx", "document", 1.0),
+            (r"C:\notes\old.txt", ".txt", "text", 2.0),
+            (r"C:\notes\.env.local", ".local", "text", 1.0),
+            (r"C:\notes\.ssh\notes.txt", ".txt", "text", 1.0),
+            (r"C:\notes\image.jpg", ".jpg", "image", 1.0),
+        ]
+        for path, ext, kind, mtime in cases:
+            s.upsert_files([(path, path.rsplit("\\", 1)[-1], path.rsplit("\\", 1)[0], ext, kind, 10, mtime, mtime, 1)])
+            file_id = s.one("SELECT id FROM files WHERE path=?", (path,))
+            s.set_text(file_id, mtime, ["A" * 1300, "second chunk"])
+        s.upsert_files([(cases[1][0], "old.txt", r"C:\notes", ".txt", "text", 10, 3.0, 3.0, 1)])
+
+        class Ix:
+            embedder = photo_text = None
+
+        a = api_mod.Api(s, settings.Settings(str(tmp_path / "s.json")), Ix(), None)
+        for i, (path, *_rest) in enumerate(cases):
+            file_id = s.one("SELECT id FROM files WHERE path=?", (path,))
+            assert a.text_preview(file_id) == {"text": "A" * 1200 if i == 0 else ""}
+        for invalid_id in (True, -1, 999999, cases[0][0]):
+            assert a.text_preview(invalid_id) == {"text": ""}
+    finally:
+        s.close()

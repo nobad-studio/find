@@ -128,6 +128,7 @@ BAD = {
     "open": [{"id": "C:\\Windows\\notepad.exe"}, {"id": True}, {}, {"path": "C:\\Windows\\notepad.exe"}],
     "reveal": [{"id": "C:\\Windows"}, {"id": 1.5}, {}],
     "thumbnail": [{"id": 7, "large": 384}, {"id": "C:\\x.jpg"}, {}],
+    "text_preview": [{"id": "C:\\x.txt"}, {"id": True}, {}, {"id": 7, "path": "C:\\x.txt"}],
     "path_of": [{"id": "7"}, {}],
     "forget": [{"id": None}, {}],
     "pause_for": [{"seconds": "60"}, {"seconds": True}, {}, {"seconds": 0}, {"seconds": -60}],
@@ -201,7 +202,7 @@ def test_bad_vision_params_never_reach_the_api():
 
 
 def test_files_are_named_by_result_id_only():
-    for m in ("open", "reveal", "thumbnail", "path_of", "forget"):
+    for m in ("open", "reveal", "thumbnail", "text_preview", "path_of", "forget"):
         params = METHODS["methods"][m]["params"]
         if "$ref" in params:
             params = CHECK.resolve(params["$ref"], "methods.schema.json")[0]

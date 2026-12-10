@@ -5,4 +5,4 @@
 - 1.3.3 packages dedicated search workers, the unified rounded shortcut, browser phrases and local photo descriptions. See the [work journal](work-journal.md).
 - 1.3.4 fixes the native shortcut outline, reduces retained memory on pause and adds engine restart recovery. See the [work journal](work-journal.md).
 - 1.3.5 packages the smooth, translucent Windows shortcut, scrolling search context and larger photo previews. See the [work journal](work-journal.md).
-- 1.4.0 lets the shortcut show exact local matches early and preserves the selected result as the complete answer arrives. Final search ranking stays unchanged.
+- 1.4.0 lets the shortcut show exact local matches early and preserves the selected result as the complete answer arrives. Final search ranking stays unchanged. The selected file preview uses larger Windows thumbnails and bounded, local-only indexed text excerpts.

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,6 +30,16 @@ Future<void> type(WidgetTester tester, String text) async {
   await tester.pump(const Duration(milliseconds: 120));
   await tester.pump();
 }
+
+class _ExcerptEngine extends FakeEngine {
+  _ExcerptEngine({required super.files});
+  final excerpts = <int, Completer<String>>{};
+
+  @override
+  Future<String> textPreview(int id) => excerpts.putIfAbsent(id, Completer<String>.new).future;
+}
+
+Finder resultRow(String name) => find.descendant(of: find.byType(ListView), matching: find.text(name));
 
 void main() {
   test('bar geometry: a 52 px box, 38 px rows, placed like bar.py', () {
@@ -233,6 +245,33 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpAndSettle();
     expect(tester.widget<BarPreview>(preview).result.id, isNot(first));
+  });
+
+  testWidgets('one click previews, double-click opens, and a stale excerpt does not replace the new one', (tester) async {
+    final engine = _ExcerptEngine(files: const [
+      FileResult(id: 71, name: 'report alpha.txt', kind: 'text'),
+      FileResult(id: 72, name: 'report beta.docx', kind: 'document'),
+    ]);
+    await pumpBar(tester, engine, rows: BarSize.previewRows);
+    await type(tester, 'report');
+    await tester.pump(const Duration(milliseconds: 125));
+    final initial = tester.widget<BarPreview>(find.byType(BarPreview)).result.id;
+    final target = initial == 71 ? 'report beta.docx' : 'report alpha.txt';
+    final targetId = initial == 71 ? 72 : 71;
+    await tester.tap(resultRow(target));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 125));
+    expect(engine.opened, isEmpty);
+    expect(tester.widget<BarPreview>(find.byType(BarPreview)).result.id, targetId);
+    engine.excerpts[targetId]!.complete('The selected file’s text');
+    engine.excerpts[initial]!.complete('Do not show the previous file’s text');
+    await tester.pump();
+    expect(find.text('The selected file’s text'), findsOneWidget);
+    expect(find.text('Do not show the previous file’s text'), findsNothing);
+
+    await tester.tap(resultRow(target));
+    await tester.pumpAndSettle();
+    expect(engine.opened, [targetId]);
   });
 
   testWidgets('image preview uses the pane width and fits the whole photo', (tester) async {

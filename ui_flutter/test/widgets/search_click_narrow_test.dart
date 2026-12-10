@@ -1,9 +1,12 @@
 // 1.2: in a window too narrow for the detail pane (960 wide: 760 of content), a click previews in a strip under the
 // results. It never covers the list, so a second click still opens; its Open opens; Ctrl+click reveals; Esc closes it.
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show BoxFit;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nobad_find/engine/models/result.dart';
 import 'package:nobad_find/features/search/preview_strip.dart';
 import 'package:nobad_find/features/search/result_tile.dart';
+import 'package:nobad_find/widgets/common.dart' show ResultThumb;
 import 'package:nobad_find/widgets/controls.dart';
 
 import '../support/fake_engine.dart';
@@ -50,6 +53,21 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await later(tester);
     expect(find.descendant(of: find.byType(PreviewStrip), matching: find.text('tax return 2025.pdf')), findsNothing);
+    expect(engine.opened, isEmpty);
+  });
+
+  testWidgets('a selected photo has an uncropped preview even in a narrow window', (tester) async {
+    final engine = FakeEngine(files: const [FileResult(id: 42, name: 'coast.png', kind: 'image')]);
+    await pumpApp(tester, engine, size: narrow);
+    await type(tester, 'coast');
+    await tester.tap(row('coast.png'));
+    await later(tester);
+    final thumb = tester.widget<ResultThumb>(
+      find.descendant(of: find.byType(PreviewStrip), matching: find.byType(ResultThumb)),
+    );
+    expect(thumb.large, isTrue);
+    expect(thumb.fit, BoxFit.contain);
+    expect(engine.thumbsAsked, contains(42));
     expect(engine.opened, isEmpty);
   });
 

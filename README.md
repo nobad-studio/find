@@ -67,13 +67,13 @@ they're about, and tells you why each result matched.
   every decision it made.
 - **Optional: turn off Windows Search indexing**, with one-click undo (see below).
 - Hotkey **Win+Shift+Space** from anywhere. ↑ ↓ to move, Enter to open, Ctrl+Enter to show in its folder, Ctrl+C
-  to copy the path, Shift+Delete to forget a result. A click previews a result (1.2), a double-click opens it. The window stays up after Enter (Settings → Launch → Hide after
+  to copy the path, Shift+Delete to forget a result. A click previews a result, a double-click opens it. The main window and shortcut show photos, PDF covers and video stills when Windows has a thumbnail. Supported documents, spreadsheets and code show an excerpt when their text is indexed; nothing is sent online. The window stays up after Enter (Settings → Launch → Hide after
   opening a file hides it, like a launcher).
   Closing the window (or Esc) stops indexing and every worker; one small idle process stays so the hotkey works.
   **Settings → Performance → Keep indexing in the background** keeps indexing after closing; **Settings → About →
   Quit** stops it completely.
 - **Early matches (1.4).** The shortcut can show exact local filename matches before the full results arrive. It keeps the item you picked selected as more results come in.
-- **Quick find bar** on **Ctrl+Shift+Space** by default. The floating bar expands from a pill into a smooth, rounded results panel. The search field stays in view while query chips, suggestions, actions and matches scroll together. The preview fits the whole photo and can show matching text for documents. With **See-through window** and Windows Transparency effects enabled, the shortcut uses a translucent tint.
+- **Quick find bar** on **Ctrl+Shift+Space** by default. The floating bar expands from a pill into a smooth, rounded results panel. The search field stays in view while query chips, suggestions, actions and matches scroll together. Click a file to preview it without opening it; double-click or press Enter to open it. The preview fits the whole photo and can show indexed text for documents. With **See-through window** and Windows Transparency effects enabled, the shortcut uses a translucent tint.
   If the search engine stops, the main window offers **Restart engine**.
   **Alt+F** opens the same filters as the main window. Enter opens a result, Ctrl+Enter shows it in its folder,
   and Alt+Enter sends the query and filters to the full window. Esc dismisses the bar after closing suggestions or filters.

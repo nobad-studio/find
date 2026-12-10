@@ -35,6 +35,7 @@ import '../../widgets/pressable.dart';
 import '../search/need_hint.dart';
 import '../search/result_actions.dart';
 import '../search/result_tile.dart' show WhyChip;
+import '../search/selected_text_preview.dart';
 import '../search/smart_search.dart';
 import '../../state/suggest_controller.dart';
 import '../../widgets/menu_glass.dart';
@@ -76,7 +77,11 @@ class _BarWindowState extends State<BarWindow> {
     super.initState();
     box.addListener(() {
       final changed = box.text != find.text;
-      if (changed) _activation++;
+      if (changed) {
+        _activation++;
+        _clickedResult = null;
+        _clickTimer?.cancel();
+      }
       find.setText(box.text);
       if (changed && !_quiet) sug.typed(box.text);
       box.ghost = sug.ghostFor(box.text);
@@ -245,6 +250,27 @@ class _BarWindowState extends State<BarWindow> {
 
   int _activation = 0;
   int? _pendingEnter;
+  (int, int)? _clickedResult; // query activation and result id, never a row index
+  Timer? _clickTimer;
+
+  void _clickResult(int id, {required bool reveal}) {
+    final i = find.results.indexWhere((r) => r.id == id);
+    if (i < 0 || !_visible) return;
+    final click = (_activation, id);
+    final doubleClick = _clickedResult == click && find.current?.id == id;
+    _clickTimer?.cancel();
+    _clickedResult = null;
+    sug.close();
+    find.select(i);
+    if (find.previewing) setState(() {}); // selecting the current early result need not notify
+    focus.requestFocus();
+    if (reveal || doubleClick) {
+      unawaited(_act(reveal: reveal));
+    } else {
+      _clickedResult = click;
+      _clickTimer = Timer(const Duration(milliseconds: 450), () => _clickedResult = null);
+    }
+  }
 
   Future<void> _enter() async {
     final x = sug.highlighted < suggestionRows ? sug.current : null;
@@ -478,7 +504,9 @@ class _BarWindowState extends State<BarWindow> {
   }
 
   Future<void> _act({bool reveal = false}) async {
+    final activation = _activation;
     final ok = reveal ? await find.revealSelected() : await find.openSelected();
+    if (!mounted || !_visible || activation != _activation) return;
     if (ok) {
       hide();
     } else {
@@ -502,6 +530,7 @@ class _BarWindowState extends State<BarWindow> {
     _menu.close();
     _life.dispose();
     _settle?.cancel();
+    _clickTimer?.cancel();
     find.dispose();
     scroll.dispose();
     sug.dispose();
@@ -667,18 +696,16 @@ class _BarWindowState extends State<BarWindow> {
                                           final pos = separator >= 0 && at > separator ? at - 1 : at;
                                           if (pos == _browserRow) return const _GroupLine('Browser matches');
                                           final i = _browserRow >= 0 && pos > _browserRow ? pos - 1 : pos;
+                                          final result = find.results[i];
                                           final rowWidget = _Row(
-                                            result: find.results[i],
+                                            result: result,
                                             guess: i == 0 && best != null ? best.reason : null,
                                             selected: i == find.selected && sug.highlighted < 0,
                                             onSecondary: (pos) {
                                               find.select(i);
                                               _openMenu(_rowMenu(), pos);
                                             },
-                                            onTap: (reveal) {
-                                              find.select(i);
-                                              _act(reveal: reveal);
-                                            },
+                                            onTap: (reveal) => _clickResult(result.id, reveal: reveal),
                                           );
                                           return rowWidget;
                                         },
@@ -689,7 +716,7 @@ class _BarWindowState extends State<BarWindow> {
                                 ],
                               ),
                             ),
-                            if (sel != null && !find.previewing)
+                            if (sel != null && (!find.previewing || find.selectionPicked))
                               SizedBox(
                                 width: BarSize.preview.toDouble(),
                                 child: BarPreview(engine: widget.engine, result: sel),
@@ -1117,7 +1144,7 @@ class BarPreview extends StatelessWidget {
                         size: box.maxWidth,
                         height: (box.maxHeight - 54).clamp(76.0, r.kind == 'pdf' ? 108.0 : 200.0),
                         fit: BoxFit.contain,
-                        large: r.kind == 'image',
+                        large: true,
                         loadDelay: const Duration(milliseconds: 65),
                       ),
                     ),
@@ -1131,6 +1158,7 @@ class BarPreview extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
+                  SelectedTextPreview(engine: engine, result: r, maxLines: 5),
                   Text(facts, maxLines: 1, overflow: TextOverflow.ellipsis, style: NbType.data(10.5, c.orange)),
                   const SizedBox(height: 4),
                   TailText(r.dir, style: NbType.data(10.5, c.dim)),

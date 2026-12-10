@@ -78,6 +78,8 @@ class FileResult {
 
   static const thumbKinds = {'image', 'video', 'pdf'};
   bool get hasThumb => thumbKinds.contains(kind);
+  bool get hasTextPreview => !isBrowser &&
+      const {'pdf', 'document', 'spreadsheet', 'slides', 'text', 'code', 'email', 'ebook'}.contains(kind);
 
   /// Null when the row has no usable id (it can't be opened, so it isn't shown).
   static FileResult? fromJson(Object? json) {
