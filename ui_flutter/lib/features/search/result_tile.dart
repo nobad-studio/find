@@ -403,19 +403,22 @@ class DetailPane extends StatelessWidget {
                     children: [
                       if (r.hasThumb)
                         LayoutBuilder(
-                          builder: (context, box) => ResultThumb(
-                            key: ValueKey(r.id),
-                            engine: engine,
-                            result: r,
-                            size: box.maxWidth,
-                            height: r.kind == 'pdf' ? 240 : 190,
-                            fit: BoxFit.contain,
-                            large: true,
-                            loadDelay: const Duration(milliseconds: 90),
+                          builder: (context, box) => Center(
+                            child: ResultThumb(
+                              key: ValueKey(r.id),
+                              engine: engine,
+                              result: r,
+                              size: box.maxWidth,
+                              height: r.kind == 'pdf' ? 240 : 190,
+                              fit: BoxFit.contain,
+                              large: true,
+                              loadDelay: const Duration(milliseconds: 90),
+                              compactFallbackSize: 132,
+                            ),
                           ),
                         )
                       else
-                        Center(child: KindBadge(r.kind, size: 64)),
+                        Center(child: KindBadge(r.kind, size: 132)),
                       const SizedBox(height: 14),
                       Text(r.name, style: NbType.text(15, c.text, weight: FontWeight.w600, height: 1.3)),
                       if (r.disguised) ...[

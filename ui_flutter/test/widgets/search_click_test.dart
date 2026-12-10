@@ -1,9 +1,14 @@
 // 1.2: a click previews, it never opens. Double-click, Enter or the pane's Open opens; Ctrl+Enter / Ctrl+click shows
 // the file in its folder.
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show Image, precacheImage;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nobad_find/features/search/result_tile.dart';
 import 'package:nobad_find/widgets/controls.dart';
+import 'package:nobad_find/widgets/common.dart' show KindBadge, ResultThumb;
 
 import '../support/fake_engine.dart';
 
@@ -14,7 +19,55 @@ Finder row(String name) => find
 
 Finder paneOpen() => find.byWidgetPredicate((w) => w is NbButton && w.label == 'Open').first;
 
+class PendingThumbnailEngine extends FakeEngine {
+  final largeThumbnail = Completer<Uint8List?>();
+
+  @override
+  Future<Uint8List?> thumbnail(int id, {bool large = false}) =>
+      large ? largeThumbnail.future : super.thumbnail(id, large: large);
+}
+
 void main() {
+  testWidgets('an unavailable large preview keeps the detail pane compact', (tester) async {
+    final engine = PendingThumbnailEngine();
+    await pumpApp(tester, engine, size: const Size(1280, 800));
+    await type(tester, 'tax');
+    await tester.tap(row('tax return 2025.pdf'));
+    await tester.pump(); // Mount the selected pane and start its thumbnail debounce.
+    await tester.pump(const Duration(milliseconds: 600));
+    final thumb = find.descendant(of: find.byType(DetailPane), matching: find.byType(ResultThumb));
+    final badge = find.descendant(of: thumb, matching: find.byType(KindBadge));
+    expect(tester.getSize(badge), const Size(132, 132));
+    final openTop = tester.getTopLeft(paneOpen()).dy;
+
+    engine.largeThumbnail.complete(null);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(badge), const Size(132, 132));
+    expect(tester.getTopLeft(paneOpen()).dy, openTop);
+  });
+
+  testWidgets('a decoded large preview expands beyond the compact badge', (tester) async {
+    final engine = PendingThumbnailEngine();
+    await pumpApp(tester, engine, size: const Size(1280, 800));
+    await type(tester, 'tax');
+    await tester.tap(row('tax return 2025.pdf'));
+    await tester.pump(); // Mount the selected pane and start its thumbnail debounce.
+    await tester.pump(const Duration(milliseconds: 600));
+    final thumb = find.descendant(of: find.byType(DetailPane), matching: find.byType(ResultThumb));
+    expect(tester.getSize(thumb).height, 132);
+
+    engine.largeThumbnail.complete(
+      base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAwAAAAICAIAAABChommAAAAFElEQVR4nGNkYGhgIASYCKoY9ooAnOgAkKtzKx4AAAAASUVORK5CYII=',
+      ),
+    );
+    await tester.pump();
+    final preview = find.descendant(of: thumb, matching: find.byType(Image));
+    await tester.runAsync(() => precacheImage(tester.widget<Image>(preview).image, tester.element(preview)));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(thumb).height, 240);
+  });
+
   testWidgets('a single click selects and previews; it never opens', (tester) async {
     final engine = FakeEngine();
     await pumpApp(tester, engine, size: const Size(1280, 800));
